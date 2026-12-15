@@ -77,6 +77,13 @@ Choose which new arrivals to save, or turn on automatic downloads for a subscrip
 
 Search subtitles, jump to a chapter or mark a moment for later. With sign-in enabled, each viewer has their own progress, bookmarks, Watch later list and home layout.
 
+Open **CC → Tracks** to switch audio languages and show up to two text subtitles together. Dwnshelf remembers your choices, timing and appearance for each video.
+
+- Pick an embedded track, use **Add subtitle files** or put matching files beside the video for automatic detection. For `Harbor.mkv`, try `Harbor.en.srt` and `Harbor.zh-Hans.vtt`. SRT, WebVTT, ASS and SSA files work up to 4 MiB each. ASS and SSA display plain dialogue. Bitmap subtitles such as PGS and VobSub are unsupported.
+- In **Adjust sync**, change the audio and each subtitle independently in milliseconds. Negative values play earlier, positive values later. **Reset timing** clears the offsets.
+- Open **Subtitle appearance** and choose **Primary** or **Second**. Drag the line on the video or move it with the sliders. Choose a color, turn off the background or enable **Pinyin above Chinese** for Mandarin readings with tone marks. The primary transcript also shows pinyin.
+- Press `F` or choose **Full screen with subtitles** to keep custom styles visible. Video-only full screen and picture-in-picture rely on the browser's own subtitle support.
+
 [![TV mode with a selected title and a row of large covers](./docs/screenshots/tv-rail-midnight.jpg)](./docs/screenshots/tv-rail-midnight.jpg)
 
 **On a bigger screen** &nbsp; Use `↑` `↓` to change shelves, `←` `→` to browse, `Enter` to play and `Esc` to go back.

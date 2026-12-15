@@ -13,11 +13,13 @@ function watchPane(name) {
   const sidebar = byId('watch-side');
   sidebar.scrollTop = 0;
   if (name === 'captions') activateTranscript();
+  else refreshCaptionMode();
 }
 
 function setPanelOpen(open) {
   byId('watch-side').hidden = !open;
   byId('watch-panel-toggle').setAttribute('aria-expanded', String(open));
+  refreshCaptionMode();
 }
 
 function resetWatch() {
@@ -26,15 +28,11 @@ function resetWatch() {
   watchRequest?.abort();
   watchRequest = null;
   watchData = null;
-  player.querySelectorAll('track').forEach((element) => element.remove());
-  byId('find-cue').value = '';
-  byId('track-select').replaceChildren();
-  byId('transcript').replaceChildren();
+  resetTracks();
   byId('player-queue').replaceChildren();
   byId('watch-related').replaceChildren();
   byId('watch-related').hidden = true;
   byId('next-video').replaceChildren();
-  document.querySelector('[data-panel="captions"]').hidden = true;
 }
 
 function renderChapters() {
@@ -145,57 +143,6 @@ function removeMoment(mark) {
   });
 }
 
-function trackName(track, index) {
-  let language = track.language === 'und' ? 'Subtitles' : track.language;
-  if (track.language !== 'und') {
-    try { language = new Intl.DisplayNames(undefined, { type: 'language' }).of(track.language) || language; }
-    catch (_) { /* A local track can use a non-standard language code. */ }
-  }
-  return [language, track.kind && track.kind.toUpperCase(), track.format].filter(Boolean).join(' · ');
-}
-
-async function loadTracks(id, signal) {
-  try {
-    const tracks = await api(`/api/videos/${id}/tracks`, { signal });
-    if (signal.aborted || !tracks.length) return;
-    document.querySelector('[data-panel="captions"]').hidden = false;
-    const select = byId('track-select');
-    byId('show-subtitles').checked = false;
-    for (const [index, track] of tracks.entries()) {
-      const element = document.createElement('track');
-      element.kind = 'subtitles';
-      element.label = trackName(track, index);
-      element.srclang = track.language;
-      element.src = `/api/videos/${id}/tracks/${track.key}`;
-      select.add(new Option(element.label, String(index)));
-      element.addEventListener('load', () => {
-        if (!signal.aborted && element === selectedTrack()) renderTranscript();
-      });
-      element.addEventListener('error', () => {
-        if (!signal.aborted && element === selectedTrack()) byId('transcript').textContent = 'This subtitle track could not be read.';
-      });
-      player.appendChild(element);
-    }
-    devicePlayback.applyTracks(tracks);
-  } catch (error) {
-    if (!signal.aborted) toast('Could not load subtitles. ' + error.message, true);
-  }
-}
-
-function selectedTrack() {
-  return player.querySelectorAll('track')[byId('track-select').selectedIndex];
-}
-
-function activateTranscript() {
-  const selected = selectedTrack();
-  if (!selected) return;
-  for (const node of player.querySelectorAll('track')) {
-    node.track.mode = node === selected ? (byId('show-subtitles').checked ? 'showing' : 'hidden') : 'disabled';
-  }
-  cueLimit = 200;
-  renderTranscript();
-}
-
 function renderTranscript() {
   const track = selectedTrack();
   if (!track) return;
@@ -212,7 +159,7 @@ function renderTranscript() {
       break;
     }
     lines.push(`<button class="watch-cue" data-seek="${cue.startTime}" data-end="${cue.endTime}">
-      <span>${formatDuration(cue.startTime)}</span><strong>${escapeHtml(text)}</strong></button>`);
+      <span>${formatDuration(cue.startTime)}</span><strong>${captionMarkup(text, playingSession?.captionStyles?.[0].pinyin)}</strong></button>`);
   }
   target.innerHTML = lines.join('') || '<p>No matching lines.</p>';
   highlightCue();
@@ -298,11 +245,7 @@ function watchKey(event) {
     ' ': toggle, k: toggle, j: () => { player.currentTime = Math.max(0, player.currentTime - 10); },
     l: () => { if (Number.isFinite(player.duration)) player.currentTime = Math.min(player.duration, player.currentTime + 10); },
     m: () => { player.muted = !player.muted; },
-    f: () => {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else if (player.requestFullscreen) player.requestFullscreen().catch(() => {});
-      else player.webkitEnterFullscreen?.();
-    },
+    f: togglePlayerFullscreen,
     i: () => setMiniPlayer(true),
     n: playNext,
     b: () => editMoment(),
@@ -388,17 +331,7 @@ function setupWatch() {
   });
   player.addEventListener('loadedmetadata', () => { byId('bookmark-now').disabled = false; });
   player.addEventListener('timeupdate', highlightCue);
-  player.textTracks.addEventListener('change', () => {
-    const tracks = [...player.querySelectorAll('track')];
-    const index = tracks.findIndex((element) => element.track.mode === 'showing');
-    byId('show-subtitles').checked = index >= 0;
-    if (index >= 0 && byId('track-select').selectedIndex !== index) {
-      byId('track-select').selectedIndex = index;
-      renderTranscript();
-    }
-  });
-  byId('track-select').addEventListener('change', devicePlayback.saveTracks);
-  byId('show-subtitles').addEventListener('change', devicePlayback.saveTracks);
+  setupTracks();
   byId('find-cue').addEventListener('input', () => { cueLimit = 200; renderTranscript(); });
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
@@ -479,6 +412,7 @@ function setMiniPlayer(mini, restoreFocus = true) {
   if (mini) surface.removeAttribute('aria-modal');
   else surface.setAttribute('aria-modal', 'true');
   player.controls = !mini;
+  refreshCaptionMode();
   if (!restoreFocus) return;
   if (mini) {
     if (detailSession) closeDetails();

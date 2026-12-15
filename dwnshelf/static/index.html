@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/static/library.css" />
     <link rel="stylesheet" href="/static/catalog.css" />
     <link rel="stylesheet" href="/static/watch.css" />
+    <link rel="stylesheet" href="/static/captions.css" />
     <link rel="stylesheet" href="/static/groups.css" />
     <link rel="stylesheet" href="/static/series.css" />
     <link rel="stylesheet" href="/static/inbox.css" />
@@ -522,7 +523,7 @@
               <section class="panel settings-card" id="device-playback">
                 <div class="settings-heading"><span class="stat-icon blue" data-icon="play"></span><div><h2>Playback on this device</h2><p>These preferences stay in this browser.</p></div></div>
                 <label>Playback speed<select id="device-speed"></select></label>
-                <label class="toggle-row"><span><strong>Show subtitles</strong><span>Use your last selected language when a matching subtitle file is available.</span></span><input class="toggle" type="checkbox" id="device-captions"></label>
+                <label class="toggle-row"><span><strong>Show subtitles</strong><span>Use your last selected language on videos without saved track settings.</span></span><input class="toggle" type="checkbox" id="device-captions"></label>
                 <label class="toggle-row" id="device-controls-row" hidden><span><strong>Share now playing details</strong><span>Show the title, artist and artwork in system media controls, including on the lock screen.</span></span><input class="toggle" type="checkbox" id="device-controls"></label>
                 <p class="muted" id="device-message">Changes to speed and subtitles in the player also apply here.</p>
               </section>
@@ -609,6 +610,11 @@
             </div>
           </div>
           <video id="video-player" controls playsinline preload="metadata"></video>
+          <div id="caption-layer" hidden>
+            <div class="caption-line" id="primary-caption" hidden></div>
+            <div class="caption-line" id="secondary-caption" hidden></div>
+          </div>
+          <button type="button" class="icon-button" id="exit-caption-fullscreen" aria-label="Exit full screen"><span data-icon="expand"></span></button>
         </div>
         <div class="watch-bar">
           <button class="secondary" id="bookmark-now" aria-label="Bookmark this moment" title="Bookmark this moment (B)"><span data-icon="bookmark"></span><span>Bookmark</span></button>
@@ -616,6 +622,8 @@
             <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option>
             <option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
           </select>
+          <button class="icon-button" id="watch-tracks" aria-label="Audio, subtitles and sync" title="Audio, subtitles and sync" aria-controls="pane-captions"><span data-icon="cc"></span></button>
+          <button class="icon-button" id="caption-fullscreen" aria-label="Full screen with subtitles" title="Full screen with subtitles (F)" hidden><span data-icon="expand"></span></button>
           <button class="icon-button" id="watch-cover" aria-label="Choose cover from current frame" title="Choose cover from current frame" disabled><span data-icon="photo"></span></button>
           <button class="icon-button" id="watch-link" aria-label="Copy link at current time" title="Copy link at current time"><span data-icon="link"></span></button>
           <button class="icon-button" id="watch-pip" aria-label="Picture in picture" title="Picture in picture" hidden><span data-icon="pip"></span></button>
@@ -659,15 +667,60 @@
           <div class="watch-tabs">
             <button data-panel="chapters" aria-pressed="true">Chapters</button>
             <button data-panel="bookmarks" aria-pressed="false">Bookmarks</button>
-            <button data-panel="captions" aria-pressed="false" aria-label="Subtitles and transcript" title="Subtitles and transcript" hidden><span data-icon="cc"></span></button>
+            <button data-panel="captions" aria-pressed="false" aria-label="Tracks, subtitles and transcript" title="Audio, subtitles and transcript">Tracks</button>
           </div>
           <div class="watch-pane" id="pane-chapters"></div>
           <div class="watch-pane" id="pane-bookmarks" hidden></div>
           <div class="watch-pane" id="pane-captions" hidden>
-            <select id="track-select" aria-label="Subtitle language"></select>
-            <label class="check-row"><input id="show-subtitles" type="checkbox">Show subtitles</label>
-            <div class="search-box"><span data-icon="search"></span><input type="search" id="find-cue" placeholder="Search transcript" aria-label="Search transcript" /></div>
-            <div id="transcript"></div>
+            <div id="audio-options" class="track-section" hidden>
+              <label for="audio-select">Audio language</label>
+              <select id="audio-select"></select>
+            </div>
+            <div class="track-section">
+              <label class="toggle-row" for="show-subtitles">Show subtitles<input class="toggle" id="show-subtitles" type="checkbox" disabled></label>
+              <p id="track-status" role="status"></p>
+              <select id="track-select" aria-label="Subtitle language" hidden></select>
+              <label id="second-track-row" hidden>Second subtitle
+                <select id="second-track-select" aria-label="Second subtitle language"></select>
+              </label>
+              <input id="subtitle-files" type="file" accept=".srt,.vtt,.ass,.ssa" multiple hidden>
+              <button type="button" class="text-button" id="add-subtitles" title="Open SRT, WebVTT, ASS or SSA files on this device"><span data-icon="plus"></span>Add subtitle files</button>
+              <button type="button" class="text-button" id="forget-subtitles" hidden>Forget local files for this video</button>
+            </div>
+            <details id="caption-style" class="track-section" hidden>
+              <summary>Subtitle appearance</summary>
+              <div class="caption-tools">
+                <div id="caption-target" role="group" aria-label="Style subtitle" hidden>
+                  <button type="button" aria-pressed="true">Primary</button>
+                  <button type="button" aria-pressed="false">Second</button>
+                </div>
+                <label class="toggle-row">Pinyin above Chinese<input type="checkbox" class="toggle" id="caption-pinyin"></label>
+                <label class="toggle-row">Background<input type="checkbox" class="toggle" id="caption-background" checked></label>
+                <div class="caption-colors">
+                  <label for="caption-color">Text color</label>
+                  <button type="button" data-color="#ffffff" aria-label="White" title="White"></button>
+                  <button type="button" data-color="#ffe269" aria-label="Yellow" title="Yellow"></button>
+                  <button type="button" data-color="#7ff5f0" aria-label="Aqua" title="Aqua"></button>
+                  <input id="caption-color" aria-label="Custom subtitle color" type="color" value="#ffffff">
+                </div>
+                <p>Drag the subtitles on the video or move them with the sliders.</p>
+                <label class="caption-axis" for="caption-x">Horizontal<input type="range" id="caption-x" min="0" max="100" step="1"><output for="caption-x"></output></label>
+                <label class="caption-axis" for="caption-y">Vertical<input type="range" id="caption-y" min="0" max="100" step="1"><output for="caption-y"></output></label>
+                <button type="button" id="caption-reset" class="text-button">Reset appearance</button>
+              </div>
+            </details>
+            <details id="track-sync" class="track-section" hidden>
+              <summary>Adjust sync <span id="sync-state"></span></summary>
+              <p>Negative values play earlier, positive values later. Times are in milliseconds.</p>
+              <div id="sync-controls"></div>
+              <button type="button" id="sync-reset" class="text-button">Reset timing</button>
+            </details>
+            <p class="track-storage">Saved for this video. Added files stay in this browser.</p>
+            <div id="track-transcript" hidden>
+              <h3>Transcript</h3>
+              <div class="search-box"><span data-icon="search"></span><input type="search" id="find-cue" placeholder="Search transcript" aria-label="Search transcript" /></div>
+              <div id="transcript"></div>
+            </div>
           </div>
         <div class="player-next" id="player-next" hidden>
           <div class="next-line"><button id="next-video"></button>
@@ -745,6 +798,10 @@
     <script src="/static/library.js" defer></script>
     <script src="/static/catalog.js" defer></script>
     <script src="/static/watch.js" defer></script>
+    <script src="/static/track-preferences.js" defer></script>
+    <script src="/static/captions.js" defer></script>
+    <script src="/static/tracks.js" defer></script>
+    <script src="/static/audio.js" defer></script>
     <script src="/static/playback.js" defer></script>
     <script src="/static/file-review.js" defer></script>
     <script src="/static/groups.js" defer></script>

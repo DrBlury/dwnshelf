@@ -136,6 +136,9 @@ copies. A single FFmpeg conversion can run at a time, even with downloads
 paused. Output is MP4 with up to 720p H.264 video and the first audio track
 in AAC where present. Allow space and time for a complete copy. Conversion
 can fail for unreadable media, unsupported codecs or insufficient capacity.
+While a copy plays, Dwnshelf can still read embedded subtitles and alternate
+audio languages from the original. Audio timing changes and languages the
+browser cannot switch to directly use a separate on-demand FFmpeg stream.
 Clearing this cache preserves the source files and selected covers.
 
 Request and subprocess safety limits are configurable as well.

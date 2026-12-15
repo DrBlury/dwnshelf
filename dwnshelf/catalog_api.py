@@ -1,17 +1,16 @@
-"""Viewer and curation endpoints. Only the player needs to touch subtitle files."""
+"""Viewer and curation endpoints."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .catalog import Catalog
 from .formats import FileFilter
 from .series import next_episodes, series_page
-from .subtitles import find_tracks, read_track
 
 MAX_DATABASE_INTEGER = 2**63 - 1
 CatalogId = Annotated[int, Field(ge=1, le=MAX_DATABASE_INTEGER)]
@@ -399,25 +398,3 @@ def install_catalog(
         if not catalog.delete_view(viewer_key(request), view_id):
             raise HTTPException(404, "Shelf not found")
         return {"id": view_id}
-
-    def tracks(video_id: int):
-        return find_tracks(
-            available(video_id)["file_path"], app.state.config.library_dir
-        )
-
-    @app.get("/api/videos/{video_id}/tracks")
-    def captions(video_id: CatalogId) -> list[dict[str, str]]:
-        return [track.public() for track in tracks(video_id)]
-
-    @app.get("/api/videos/{video_id}/tracks/{key}")
-    def caption(video_id: CatalogId, key: str) -> Response:
-        track = next((track for track in tracks(video_id) if track.key == key), None)
-        if not track:
-            raise HTTPException(404, "Subtitle track not found")
-        try:
-            text = read_track(track)
-        except (OSError, ValueError) as exc:
-            raise HTTPException(422, "Unable to read this subtitle track") from exc
-        return Response(
-            text, media_type="text/vtt", headers={"Cache-Control": "private, no-store"}
-        )

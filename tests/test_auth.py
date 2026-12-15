@@ -435,9 +435,11 @@ def test_auth_return_paths_cannot_leave_the_site(value: str, expected: str) -> N
 
 def test_playback_is_scoped_to_the_signed_in_subject(config: Config) -> None:
     app = create_app(oidc_config(config))
+    media = config.library_dir / "one.mp4"
+    media.write_bytes(b"fixture")
     video_id, _ = app.state.database.upsert_video(
         extractor="demo", media_id="one", title="One", creator_id=None, creator_name=None,
-        source_url=None, status="available",
+        source_url=None, status="available", file_path=str(media),
     )
     with TestClient(app, follow_redirects=False) as client:
         path = f"/api/videos/{video_id}"
@@ -448,7 +450,24 @@ def test_playback_is_scoped_to_the_signed_in_subject(config: Config) -> None:
             )
             client.get("/auth/login")
             client.get("/auth/callback")
+            tracks = client.get(f"{path}/tracks?include_audio=true").json()
             if index == 0:
+                scope = tracks["scope"]
+                style = {"x": 20, "y": 45, "color": "#ffcc66", "background": False, "pinyin": True}
+                settings = {
+                    "shown": True, "audio": "2", "audio_offsets": {"2": -180},
+                    "primary": "embedded-3", "secondary": "embedded-4",
+                    "offsets": {"embedded-3": 120, "embedded-4": -20},
+                    "primary_style": style, "secondary_style": {**style, "y": 80},
+                }
+                url = f"{path}/track-preferences"
+                assert client.put(url, json={"scope": scope, **settings}).is_success
+                assert client.put(url, json={
+                    "scope": scope, **settings, "offsets": {"embedded-3": 61000},
+                }).status_code == 422
+                assert client.put(url, json={
+                    "scope": scope, **settings, "primary_style": {**style, "color": "invalid"},
+                }).status_code == 422
                 assert client.put(f"{path}/playback", json={"watched": True}).is_success
                 assert client.put("/api/watch-later", json={
                     "video_ids": [video_id], "saved": True,
@@ -461,12 +480,17 @@ def test_playback_is_scoped_to_the_signed_in_subject(config: Config) -> None:
                     "name": "Mine", "filters": {"later": True}, "pinned": True,
                 }).json()["id"]
             if subject == "second":
+                assert scope != tracks["scope"]
+                assert tracks["preferences"] is None
+                assert client.put(url, json={"scope": scope, **settings}).status_code == 409
                 assert client.delete(f"/api/bookmarks/{bookmark}").status_code == 404
                 assert client.delete(f"/api/shelves/{shelf}").status_code == 404
                 assert client.put(f"/api/shelves/{shelf}", json={
                     "name": "Edit", "filters": {}
                 }).status_code == 404
             home = client.get("/api/home").json()
+            if index == 2:
+                assert tracks["scope"] == scope and tracks["preferences"] == settings
             assert home["layout"]["featured"] == (subject == "second")
             assert bool(home["pinned"]) == (subject == "first")
             assert bool(home["later"]) == (subject == "first")

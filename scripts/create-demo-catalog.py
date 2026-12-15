@@ -227,14 +227,32 @@ def encode(path: Path, art: Path, index: int, duration: int, fixture: bool) -> N
         "yuv420p",
     ]
     if fixture:
-        ffmpeg(
+        video = [
             "-f",
             "lavfi",
             "-i",
             f"color=c=0x203050:s=160x90:r=10:d={duration}",
-            *h264,
-            str(path),
-        )
+        ]
+        if index != 2:
+            ffmpeg(*video, *h264, str(path))
+            return
+        # A real multi-language file for the player tests, alongside its VTT.
+        with tempfile.TemporaryDirectory() as directory:
+            inputs = []
+            for name, cue in (("de", "Am Meer"), ("fr", "Au bord de la mer")):
+                subtitle = Path(directory) / f"{name}.srt"
+                subtitle.write_text(f"1\n00:00:01,000 --> 00:00:09,000\n{cue}\n")
+                inputs.extend(["-i", str(subtitle)])
+            ffmpeg(
+                *video,
+                "-f", "lavfi", "-i", f"sine=f=430:d={duration}",
+                "-f", "lavfi", "-i", f"sine=f=860:d={duration}",
+                *inputs, "-map", "0:v", "-map", "1:a", "-map", "2:a",
+                "-map", "3:s", "-map", "4:s", *h264, "-c:a", "aac", "-c:s", "mov_text",
+                "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=deu",
+                "-metadata:s:s:0", "language=deu", "-metadata:s:s:1", "language=fra",
+                str(path),
+            )
         return
     # Encode one musical phrase. Repeat compressed frames and add the audio
     # envelope once, keeping the runtime short even on small NAS CPUs.

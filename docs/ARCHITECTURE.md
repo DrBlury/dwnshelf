@@ -98,6 +98,7 @@ image for rollback. Original media and full sidecars live in the filesystem.
 | 20 | Local media inspection cache and ordered `album_tracks` for scanned and downloaded releases |
 | 21 | Shared episode assignments and the latest automatic match in `video_episodes` |
 | 22 | Neutral source categories, plugin ownership and queued discovery settings |
+| 23 | Per-viewer audio and subtitle selections, offsets and styling in `track_preferences` |
 
 `catalog_api.py` validates filters and selections. `Catalog` applies viewer
 scope on reads and writes. The signed-in identity selects personal data,
@@ -117,15 +118,38 @@ parameters.
   A summary is an explicit catalog edit. Raw extractor descriptions stay
   private. Camera-frame covers are versioned JPEGs up to 1 MiB per title in
   `video_posters`. Removing a custom cover restores the original artwork.
-- The player uses a single media element in full and docked layouts. A play
+- The player keeps the same video element in full and docked layouts. A play
   session owns the queue, caption requests and progress updates. The queue
   can be saved as an ordered shared collection. A link such as
   `/videos/12?t=34.5` carries a position and passes through the usual access
   checks. Bookmarks persist their label and position in milliseconds.
-- `subtitles.py` finds up to 32 regular same-stem VTT/SRT files of at most
-  4 MiB each inside the library. It accepts optional language and track
-  suffixes and serves WebVTT using opaque track keys. The UI searches cues
-  locally. Chapter markers are extracted from metadata during scanning or
+- `subtitles.py` finds up to 32 regular same-stem VTT, SRT, ASS or SSA files
+  of at most 4 MiB each inside the library. `track_api.py` combines these
+  with embedded tracks from a bounded FFprobe inspection keyed by the
+  original file identity. FFmpeg converts selected text streams to WebVTT
+  on demand. Bitmap tracks are flagged as unsupported. Sidecar discovery
+  still works if inspection fails.
+- The player can display two subtitle tracks. It applies millisecond
+  offsets to original cue times for display, search and seeking.
+  With custom styling, the player draws active WebVTT cues in an HTML
+  layer. Each line's position is a percentage of the free space in the
+  frame. Enabling pinyin loads the bundled MIT-licensed `pinyin-pro` 3.29.5
+  dictionary on demand for local ruby annotations.
+- The track list with `include_audio=true` includes the viewer's saved
+  settings and a scope derived from the viewer and original file identity.
+  `PUT /api/videos/{id}/track-preferences` checks this scope and saves
+  track keys, offsets and appearance independently of watch progress.
+  Replacing the original invalidates those settings. Up to 16 local
+  subtitles per video stay in IndexedDB under the same scope. The server
+  receives random track IDs without file names or text. The player revokes
+  temporary blob URLs on title change.
+- The player prefers native audio selection. When this is unavailable or
+  timing changes, an audio element follows the video's transport and
+  plays a stereo MP3 stream from the selected original track. Web Audio
+  silences the video's own output while preserving mute and volume controls.
+  Each server process allows four concurrent audio streams and two embedded
+  subtitle extractions. Neither writes to the playback cache.
+- Chapter markers are extracted from metadata during scanning or
   download. File extension filters are separate from probing the actual codecs.
 
 ## Series and episode order

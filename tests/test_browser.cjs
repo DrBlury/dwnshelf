@@ -947,9 +947,10 @@ test('file check reviews duplicate test clips without queuing a deletion', async
   await page.locator('#library-tools-button').click();
   await page.locator('#file-review summary').click();
   await page.locator('#review-start').click();
-  // Seven identical H.264 fixtures plus a different audio file.
+  // Six identical silent clips, one multi-language video and one audio file.
   await page.locator('#review-list button').first().waitFor({ timeout: 10000 });
-  assert.equal(await page.locator('#review-list button').count(), 7);
+  assert.equal(await page.locator('#review-list button').count(), 6);
+  assert.equal(await page.locator('#review-list button[data-details="2"]').count(), 0);
   assert.match(await page.locator('#review-guidance').innerText(), /1 matching set/);
   assert.equal(await page.locator('#review-matches').getAttribute('aria-pressed'), 'true');
   await page.locator('#review-issues').click();
@@ -1309,4 +1310,287 @@ test('Next episodes links a finished title to the rest of the series without rep
   await ready();
   assert.equal(await page.locator('#episodes-rail [data-episode-start="2"]').count(), 0);
   assert.ok(await page.locator('#continue-rail .open-video[data-video="2"]').isVisible());
+});
+
+test('two embedded subtitles, local files and transcript offsets coexist without leaking to the next title', async () => {
+  await ready('/videos/2?t=2');
+  await page.locator('#watch-tracks').click();
+  await page.waitForFunction(() => byId('track-select').length === 3 && player.currentTime === 2);
+  assert.match(await page.locator('#track-select').textContent(), /Sidecar/);
+  await page.locator('#track-select').selectOption('1');
+  await page.locator('#second-track-select').selectOption('2');
+  await page.waitForFunction(() => selectedTrack().track.activeCues?.[0]?.text === 'Am Meer' &&
+    secondTrack().track.activeCues?.[0]?.text === 'Au bord de la mer');
+  assert.equal(await page.locator('#second-track-select option[value="1"]').evaluate(option => option.disabled), true);
+  await page.locator('#track-sync summary').click();
+  await page.locator('#subtitle-offset').fill('-1500');
+  await page.locator('#subtitle-offset').press('Enter');
+  assert.equal(await page.evaluate(() => selectedTrack().track.cues[0].startTime), 0);
+  await page.locator('#subtitle-offset').fill('240');
+  await page.locator('#subtitle-offset').press('Enter');
+  await page.getByRole('button', { name: 'Second subtitle 100 ms earlier' }).click();
+  assert.equal(await page.locator('#transcript .watch-cue').getAttribute('data-seek'), '1.24');
+  assert.equal(await page.evaluate(() => secondTrack().track.cues[0].startTime), 0.9);
+  await page.locator('#sync-reset').click();
+  assert.equal(await page.locator('#transcript .watch-cue').getAttribute('data-seek'), '1');
+  assert.equal(await page.evaluate(() => secondTrack().track.cues[0].startTime), 1);
+
+  const local = [
+    { name: 'local.srt', mimeType: 'text/plain', buffer: Buffer.from('1\r\n00:00:00,000 --> 00:00:07,000\r\nLocal & private\r\n') },
+    { name: 'extra.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00.000 --> 00:07.000\nAnother line\n') },
+  ];
+  await page.locator('#subtitle-files').setInputFiles(local);
+  await page.locator('#transcript .watch-cue').filter({ hasText: 'Local & private' }).waitFor();
+  await page.waitForFunction(() => !playingSession.addingTracks);
+  assert.deepEqual(await page.evaluate(() => [...player.querySelectorAll('track')].map(t => t.track.mode)),
+    ['disabled', 'disabled', 'showing', 'showing', 'disabled']);
+  await page.locator('#second-track-select').selectOption('4');
+  await page.waitForFunction(() => secondTrack().track.activeCues?.[0]?.text === 'Another line');
+  await page.locator('#show-subtitles').uncheck();
+  await page.waitForFunction(() => selectedTrack().track.mode === 'hidden' && secondTrack().track.mode === 'disabled');
+  await page.locator('#show-subtitles').check();
+  await page.waitForFunction(() => selectedTrack().track.mode === 'showing' && secondTrack().track.mode === 'showing');
+  await page.setViewportSize({ width: 320, height: 720 });
+  assert.ok(await page.evaluate(() => byId('pane-captions').scrollWidth <= byId('pane-captions').clientWidth));
+  await page.locator('#player-close').click();
+  assert.equal(await page.locator('#video-player track').count(), 0);
+  assert.equal(await page.locator('#second-track-select').inputValue(), '');
+});
+
+test('local subtitles work on their own and reject malformed files', async () => {
+  await page.route('**/api/videos/1/tracks?*', (route) => route.fulfill({ json: { audio: [], subtitles: [], inspected: true } }));
+  await ready('/videos/1');
+  await page.locator('[data-panel="captions"]').click();
+  await page.getByText('Add SRT, WebVTT, ASS or SSA files from this device.').waitFor();
+  const picker = page.waitForEvent('filechooser');
+  await page.locator('#add-subtitles').click();
+  await (await picker).setFiles([
+    { name: 'bad.srt', mimeType: 'text/plain', buffer: Buffer.from('invalid') },
+    { name: 'test.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00.100 --> 00:04.000\nFrom this device\n') },
+  ]);
+  await page.locator('#transcript .watch-cue').filter({ hasText: 'From this device' }).waitFor();
+  assert.equal(await page.locator('#video-player track').count(), 1);
+  assert.ok(await page.locator('#show-subtitles').isChecked());
+  assert.equal(await page.locator('#second-track-select').isVisible(), false);
+  await page.locator('#subtitle-files').setInputFiles({
+    name: 'more.de.ass', mimeType: 'text/plain',
+    buffer: Buffer.from('[Events]\nDialogue: 0,0:00:00.50,0:00:05.00,Default,,0,0,0,,{\\i1}Eins, zwei\\Ndrei'),
+  });
+  await page.locator('#transcript .watch-cue').filter({ hasText: 'Eins, zwei' }).waitFor();
+  assert.equal(await page.locator('#transcript .watch-cue').getAttribute('data-seek'), '0.5');
+});
+
+test('audio language and signed sync follow play, seek, mute and pause', async () => {
+  await ready('/videos/2?t=3');
+  await page.locator('[data-panel="captions"]').click();
+  await page.waitForFunction(() => player.currentTime === 3 && byId('audio-select').length === 3);
+  await page.locator('#audio-select').selectOption('2');
+  await page.waitForFunction(() => player.audioTracks?.[1]?.enabled || alternateAudio?.index === 2);
+  await page.locator('#track-sync summary').click();
+  await page.getByRole('button', { name: 'Audio 100 ms later' }).click();
+  assert.equal(await page.locator('#audio-offset').inputValue(), '100');
+  assert.equal(await page.evaluate(() => player.paused), true);
+  await page.locator('#video-player').focus();
+  await page.keyboard.press('k');
+  const inSync = () => page.waitForFunction(() => {
+    const stream = alternateAudio;
+    return stream?.index === 2 && !stream.audio.paused && stream.audio.currentTime > 0 &&
+      Math.abs(player.currentTime - playingSession.audioOffset / 1000 - stream.start - stream.audio.currentTime) < .1;
+  }, null, { timeout: 8000 });
+  await inSync();
+  await page.locator('#playback-speed').selectOption('1.25');
+  await page.evaluate(() => { player.muted = true; player.currentTime = 6; });
+  await page.waitForFunction(() => !player.seeking && alternateAudio.audio.muted && alternateAudio.audio.playbackRate === 1.25);
+  await inSync();
+  await page.locator('#audio-offset').fill('-400');
+  await page.locator('#audio-offset').press('Enter');
+  await inSync();
+  await page.evaluate(() => player.pause());
+  await page.waitForFunction(() => alternateAudio.audio.paused);
+  await page.locator('#sync-reset').click();
+  await page.locator('#audio-select').selectOption('');
+  assert.ok(await page.evaluate(() => !alternateAudio && audioRoute.gain.value === 1 && player.muted && player.paused));
+  await page.locator('#player-close').click();
+});
+
+test('a prepared MP4 can use the original languages and releases them on queue advance', async () => {
+  await ready('/videos/2?t=2');
+  await page.locator('#watch-tracks').click();
+  await page.locator('#track-select').selectOption('1');
+  await page.locator('#second-track-select').selectOption('2');
+  await page.locator('#audio-select').selectOption('2');
+  await page.evaluate(async () => { playingSession.queue.push(await api('/api/videos/1')); });
+  await page.locator('#media-info').click();
+  await page.locator('#prepare-copy').click();
+  await page.locator('#switch-copy').click({ timeout: 15000 });
+  await page.waitForFunction(() => playingSession.copy && player.currentTime >= 2 &&
+    alternateAudio?.index === 2 && alternateAudio.audio.currentTime > 0);
+  assert.deepEqual(await page.evaluate(() => [selectedTrack()?.track.mode, secondTrack()?.track.mode]), ['showing', 'showing']);
+  await page.locator('#video-player').focus();
+  await page.keyboard.press('n');
+  await page.waitForFunction(() => state.currentVideo.id === 1 && player.readyState >= 2 && selectedTrack());
+  assert.equal(await page.locator('#video-player track').count(), 1);
+  assert.ok(await page.evaluate(() => !alternateAudio && audioRoute.gain.value === 1 && !secondTrack()));
+  assert.ok(await page.locator('#audio-options').isHidden());
+  assert.ok(await page.locator('#track-sync').evaluate(node => !node.open));
+});
+
+test('track choices and individual offsets resume per video even if a sidecar changes the order', async () => {
+  await ready('/videos/2?t=2');
+  await page.locator('#watch-tracks').click();
+  await page.waitForFunction(() => playingSession?.tracksReady && player.readyState >= 2);
+  await page.locator('#track-select').selectOption('1');
+  await page.locator('#second-track-select').selectOption('2');
+  await page.locator('#audio-select').selectOption('2');
+  await page.locator('#track-sync summary').click();
+  for (const [id, value] of [['audio', '220'], ['subtitle', '-420'], ['second', '380']]) {
+    const field = page.locator('#' + id + '-offset');
+    await field.fill(value);
+    await field.press('Enter');
+  }
+  await page.locator('#audio-select').selectOption('1');
+  assert.equal(await page.locator('#audio-offset').inputValue(), '0');
+  await page.locator('#audio-select').selectOption('2');
+  assert.equal(await page.locator('#audio-offset').inputValue(), '220');
+  await page.locator('#player-close').click();
+  await page.waitForFunction(() => !trackWrites.size);
+  await ready('/videos/3?t=2');
+  await page.waitForFunction(() => playingSession?.tracksReady);
+  assert.equal(await page.locator('#subtitle-offset').inputValue(), '0');
+  assert.equal(await page.locator('#audio-offset').inputValue(), '0');
+  assert.equal(await page.locator('#second-track-select').inputValue(), '');
+  await page.route('**/api/videos/2/tracks?*', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.subtitles.shift();
+    await route.fulfill({ json: data });
+  });
+  await ready('/videos/2?t=2');
+  await page.waitForFunction(() => playingSession?.tracksReady && secondTrack()?.readyState === 2 && selectedTrack()?.readyState === 2);
+  assert.deepEqual(await page.evaluate(() => [
+    byId('audio-select').value, byId('audio-offset').value, byId('show-subtitles').checked,
+    selectedTrack().dataset.key, selectedTrack().track.cues[0].startTime.toFixed(2),
+    secondTrack().dataset.key, secondTrack().track.cues[0].startTime.toFixed(2),
+  ]), ['2', '220', true, 'embedded-3', '0.58', 'embedded-4', '1.38']);
+  await page.locator('#video-player').focus();
+  await page.keyboard.press('k');
+  await page.waitForFunction(() => alternateAudio?.index === 2 && alternateAudio.audio.currentTime > 0);
+  await page.evaluate(() => player.pause());
+  await page.locator('#watch-tracks').click();
+  await page.locator('#show-subtitles').uncheck();
+  await page.waitForFunction(() => !trackWrites.size);
+  await page.reload();
+  await page.waitForFunction(() => playingSession?.tracksReady);
+  assert.ok(!await page.locator('#show-subtitles').isChecked());
+  assert.equal(await page.locator('#second-offset').inputValue(), '380');
+});
+
+test('pinyin, drag placement, color and background persist with private local subtitles', async () => {
+  const updates = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET') updates.push(request.postData() || '');
+  });
+  await ready('/videos/4?t=2');
+  await page.locator('#watch-tracks').click();
+  await page.waitForFunction(() => playingSession?.tracksReady && player.readyState >= 2);
+  await page.locator('#subtitle-files').setInputFiles({
+    name: 'private.zh-Hans.srt', mimeType: 'text/plain',
+    buffer: Buffer.from('1\n00:00:00,000 --> 00:00:06,000\n你好，世界！\n\n2\n00:00:06,000 --> 00:00:11,000\n重庆银行欢迎你\n'),
+  });
+  await page.locator('#transcript .watch-cue').first().waitFor();
+  await page.locator('#second-track-select').selectOption('0');
+  await page.locator('#caption-style summary').click();
+  await page.locator('#caption-pinyin').check();
+  await page.locator('#caption-background').uncheck();
+  await page.locator('.caption-colors [data-color="#ffe269"]').click();
+  await page.locator('#primary-caption rt').first().waitFor();
+  assert.deepEqual(await page.locator('#primary-caption rt').allTextContents(), ['nǐ', 'hǎo', 'shì', 'jiè']);
+  assert.ok(await page.locator('#primary-caption').evaluate(node =>
+    getComputedStyle(node).color === 'rgb(255, 226, 105)' && getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'));
+  const box = await page.locator('#primary-caption').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2 - 95, { steps: 6 });
+  await page.mouse.up();
+  const x = await page.locator('#caption-x').inputValue();
+  const y = await page.locator('#caption-y').inputValue();
+  assert.ok(Number(x) < 50 && Number(y) < 83);
+  if (await page.locator('#caption-fullscreen').isVisible()) {
+    await page.locator('#caption-fullscreen').click();
+    await page.waitForFunction(() => document.fullscreenElement === playerFrame && !byId('caption-layer').classList.contains('editing'));
+    assert.ok(await page.locator('#primary-caption rt').first().isVisible());
+    assert.ok(await page.locator('#secondary-caption').isVisible());
+    await page.locator('#exit-caption-fullscreen').click();
+    await page.waitForFunction(() => !document.fullscreenElement);
+  }
+  await page.locator('#caption-target button').nth(1).click();
+  assert.equal(await page.locator('#caption-color').inputValue(), '#ffffff');
+  assert.equal(await page.locator('#caption-background').isChecked(), true);
+  await page.locator('#caption-x').press('End');
+  await page.locator('#caption-y').press('Home');
+  await page.locator('#track-sync summary').click();
+  await page.getByRole('button', { name: 'Subtitles 100 ms later', exact: true }).click();
+  await page.waitForFunction(() => !trackWrites.size);
+  await page.reload();
+  await page.locator('#primary-caption rt').first().waitFor();
+  assert.equal(await page.locator('#subtitle-offset').inputValue(), '100');
+  assert.equal(await page.locator('#caption-x').inputValue(), x);
+  assert.equal(await page.locator('#caption-y').inputValue(), y);
+  assert.equal(await page.locator('#caption-color').inputValue(), '#ffe269');
+  assert.equal(await page.locator('#caption-background').isChecked(), false);
+  assert.equal(await page.locator('#caption-pinyin').isChecked(), true);
+  assert.deepEqual(await page.evaluate(() => playingSession.captionStyles.map(s => [s.x, s.y])),
+    [[Number(x), Number(y)], [100, 0]]);
+  await page.evaluate(() => { player.currentTime = 8; });
+  await page.waitForFunction(() => byId('primary-caption').textContent.includes('银'));
+  assert.deepEqual((await page.locator('#primary-caption rt').allTextContents()).slice(0, 4), ['chóng', 'qìng', 'yín', 'háng']);
+  assert.ok(!updates.some(value => value.includes('private.zh') || value.includes('你好') || value.includes('重庆')));
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.locator('#watch-tracks').click();
+  await page.locator('#caption-style summary').click();
+  assert.ok(await page.evaluate(() => {
+    const frame = byId('caption-layer').getBoundingClientRect();
+    const text = byId('secondary-caption').getBoundingClientRect();
+    return text.right <= frame.right + 1 && text.top >= frame.top - 1 &&
+      byId('pane-captions').scrollWidth <= byId('pane-captions').clientWidth;
+  }));
+  await page.locator('#forget-subtitles').click();
+  await page.waitForFunction(() => !playingSession.localFiles.length && !trackWrites.size);
+  await page.reload();
+  await page.waitForFunction(() => playingSession?.tracksReady);
+  assert.equal(await page.locator('#video-player track[src^="blob:"]').count(), 0);
+});
+
+test('switching audio on another device preserves the first browser’s local subtitle', async () => {
+  await ready('/videos/2?t=2');
+  await page.locator('#watch-tracks').click();
+  await page.waitForFunction(() => playingSession?.tracksReady && player.readyState >= 2);
+  await page.locator('#subtitle-files').setInputFiles({
+    name: 'local.srt', mimeType: 'text/plain',
+    buffer: Buffer.from('1\n00:00:00,000 --> 00:00:07,000\nMy local captions\n'),
+  });
+  await page.locator('#transcript .watch-cue').filter({ hasText: 'My local captions' }).waitFor();
+  await page.locator('#second-track-select').selectOption('0');
+  await page.locator('#track-sync summary').click();
+  await page.getByRole('button', { name: 'Subtitles 100 ms earlier', exact: true }).click();
+  await page.waitForFunction(() => !trackWrites.size);
+  const other = await browser.newPage();
+  try {
+    await other.goto(origin + '/videos/2?t=2');
+    await other.locator('#watch-tracks').click();
+    await other.waitForFunction(() => playingSession?.tracksReady && player.readyState >= 2);
+    assert.match(await other.locator('#track-status').textContent(), /unavailable/);
+    assert.equal(await other.locator('#video-player track[src^="blob:"]').count(), 0);
+    await other.locator('#audio-select').selectOption('1');
+    await other.locator('#track-sync summary').click();
+    await other.locator('#audio-offset').fill('-125');
+    await other.locator('#audio-offset').press('Enter');
+    await other.waitForFunction(() => !trackWrites.size);
+  } finally { await other.close(); }
+  await page.reload();
+  await page.waitForFunction(() => playingSession?.tracksReady && selectedTrack()?.readyState === 2);
+  assert.deepEqual(await page.evaluate(() => [
+    byId('audio-select').value, byId('audio-offset').value, byId('subtitle-offset').value,
+    selectedTrack().track.cues[0].text, byId('second-track-select').value,
+  ]), ['1', '-125', '-100', 'My local captions', '0']);
 });

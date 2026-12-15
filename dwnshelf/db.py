@@ -403,6 +403,7 @@ class Database:
             connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (19)")
             connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (20)")
             connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (21)")
+            connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (23)")
             if "description" not in {
                 row["name"] for row in connection.execute("PRAGMA table_info(collections)")
             }:
@@ -1648,6 +1649,26 @@ class Database:
                     (video["id"], position_ms, jpeg),
                 )
         return updated[0]
+
+    def track_preferences(self, viewer: str, video_id: int, scope: str) -> dict | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT settings FROM track_preferences WHERE video_id=? AND viewer=? AND scope=?",
+                (video_id, viewer, scope),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_track_preferences(
+        self, viewer: str, video_id: int, scope: str, settings: dict
+    ) -> bool:
+        with self.connect() as connection:
+            return bool(connection.execute(
+                """INSERT INTO track_preferences(video_id, viewer, scope, settings)
+                   SELECT id, ?, ?, ? FROM videos WHERE id=? AND status='available'
+                   ON CONFLICT(video_id, viewer) DO UPDATE SET
+                     scope=excluded.scope, settings=excluded.settings""",
+                (viewer, scope, json.dumps(settings), video_id),
+            ).rowcount)
 
     def save_playback(
         self, viewer: str, video_id: int, *, position: float = 0,

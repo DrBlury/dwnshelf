@@ -126,7 +126,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "default-src 'self'; base-uri 'none'; object-src 'none'; "
             "frame-ancestors 'none'; form-action 'self'; script-src 'self'; "
             "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
-            "font-src 'self'; img-src 'self' data: https:; media-src 'self'",
+            "font-src 'self'; img-src 'self' data: https:; media-src 'self' blob:",
         )
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")

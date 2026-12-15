@@ -1,0 +1,65 @@
+/* Keep the same percentage of the available space on either side of a cue,
+   so even the longest lines stay inside the frame at the slider extremes. */
+.video-frame { position: relative; }
+#caption-layer {
+  position: absolute; inset: 0; pointer-events: none; container-type: size;
+  overflow: hidden; user-select: none; -webkit-user-select: none;
+}
+.caption-line {
+  position: absolute; left: var(--caption-x); top: var(--caption-y);
+  transform: translate(calc(-1 * var(--caption-x)), calc(-1 * var(--caption-y)));
+  width: max-content; max-width: 100%; max-height: 100%; overflow-wrap: anywhere;
+  white-space: pre-wrap; text-align: center; line-height: 1.36; font-weight: 600;
+  font-size: clamp(15px, min(3.35cqw, 6cqh), 88px); letter-spacing: normal;
+  padding: .08em .32em; border-radius: .2em; background: rgb(0 0 0 / 78%);
+  text-shadow: 0 1px 3px #000;
+}
+.caption-line.no-background {
+  background: transparent;
+  text-shadow: -1px -1px 2px #000, 1px 1px 2px #000, 0 1px 4px #000, 0 0 8px #0009;
+}
+.caption-line ruby, #transcript ruby { ruby-align: center; ruby-position: over; margin-inline: .09em; }
+.caption-line rt, #transcript rt { font-size: max(.58em, 10px); font-weight: 500; text-align: center; line-height: 1.2; }
+#transcript rt { font-size: .78em; }
+#transcript .watch-cue:has(ruby) strong { font-size: 15px; line-height: 1.65; }
+#caption-layer.editing .caption-line {
+  pointer-events: auto; cursor: grab; touch-action: none; outline-offset: -1px;
+}
+#caption-layer.editing .caption-line.active-slot { z-index: 1; }
+#caption-layer.editing .caption-line:hover { outline: 1px dashed #ffffffb0; }
+#caption-layer.editing .caption-line:active { cursor: grabbing; }
+#exit-caption-fullscreen { display: none; }
+#player-modal .video-frame:fullscreen {
+  width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; background: #000;
+  aspect-ratio: auto;
+}
+.video-frame:fullscreen #exit-caption-fullscreen {
+  display: inline-flex; position: absolute; top: 16px; right: 16px; color: white; background: #0009;
+}
+#pane-captions .track-storage { margin: 12px 0; font-size: 12px; color: var(--muted); }
+#pane-captions .caption-tools { display: grid; min-width: 0; gap: 12px; margin-top: 12px; }
+#pane-captions .caption-tools label { font-weight: 500; color: var(--muted-bright); }
+#caption-target { display: flex; padding: 3px; border-radius: 9px; background: var(--panel-soft); }
+#caption-target button { flex: 1; padding: 7px; color: var(--muted-bright); background: transparent; border: 0; border-radius: 7px; font-size: 13px; }
+#caption-target button[aria-pressed="true"] { background: var(--panel); color: var(--action-ink); font-weight: 600; box-shadow: 0 1px 5px #0001; }
+.caption-colors { display: flex; align-items: center; gap: 9px; }
+.caption-colors label { flex: 1; }
+.caption-colors button {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--swatch); border: 2px solid var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.caption-colors button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+#pane-captions .caption-colors input[type="color"] {
+  width: 38px; height: 30px; border-radius: 7px; padding: 2px; cursor: pointer;
+}
+.caption-axis { display: grid; grid-template-columns: 67px minmax(0, 1fr) 40px; align-items: center; gap: 6px; }
+#pane-captions .caption-axis input[type="range"] {
+  width: 100%; min-width: 0; padding: 0; margin: 0; height: 24px; border: none; accent-color: var(--accent); cursor: pointer;
+}
+.caption-axis output { font-variant-numeric: tabular-nums; text-align: right; color: var(--action-ink); }
+#pane-captions .caption-tools input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 780px) {
+  #caption-target button { min-height: 38px; }
+  .caption-colors button { width: 30px; height: 30px; }
+  #pane-captions .caption-axis input[type="range"] { height: 36px; }
+}

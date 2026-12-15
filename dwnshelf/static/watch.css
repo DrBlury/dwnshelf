@@ -33,8 +33,24 @@
 .watch-pane .moment { color: var(--text); }
 .watch-pane .moment .icon-button { width: 30px; min-height: 36px; }
 .watch-pane .moment .icon-button svg { width: 15px; }
-#pane-captions > select { max-width: 100%; width: 100%; }
-#pane-captions label { margin: 12px 0; }
+#pane-captions { max-height: none; overflow: visible; }
+#pane-captions select { width: 100%; min-width: 0; max-width: 100%; min-height: 38px; text-overflow: ellipsis; font-size: 13px; font-weight: 400; padding: 9px; }
+#pane-captions .track-section { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); padding: 13px 0; border-bottom: 1px solid var(--line); }
+#pane-captions .track-section:first-child { padding-top: 4px; }
+#pane-captions label, #pane-captions summary { color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; }
+#pane-captions p { font-size: 12px; line-height: 1.5; margin: 0; }
+#second-track-row select { display: block; margin-top: 7px; }
+#pane-captions .text-button { justify-self: start; font-size: 13px; font-weight: 550; padding: 5px 0; }
+#pane-captions .text-button:disabled { opacity: .6; cursor: default; }
+#sync-state { color: var(--action-ink); font-size: 12px; margin-left: 6px; }
+#track-sync p { margin: 10px 0; }
+.sync-row { display: grid; align-items: center; grid-template-columns: 1fr 32px 68px 32px; gap: 4px; margin: 6px 0; }
+#pane-captions .sync-row label { font-size: 12px; font-weight: 500; color: var(--muted-bright); }
+.sync-row button { width: 32px; height: 34px; background: var(--panel-soft); font-size: 17px; color: var(--text); }
+#pane-captions .sync-row input[type="number"] { width: 100%; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; padding: 8px 0; }
+.sync-row input::-webkit-inner-spin-button, .sync-row input::-webkit-outer-spin-button { appearance: none; }
+#track-transcript h3 { font-size: 14px; }
+#transcript { overflow-wrap: anywhere; }
 #pane-captions .search-box { margin-bottom: 12px; }
 .watch-cue, .suggestion { display: flex; align-items: center; width: 100%; gap: 10px; color: var(--muted-bright); background: transparent; padding: 12px 9px; font-size: 13px; text-align: left; border: 0; border-radius: 8px; line-height: 1.45; }
 .watch-cue span { font-variant-numeric: tabular-nums; color: var(--action-ink); }
@@ -62,12 +78,24 @@
   .watch-tabs { padding-right: 0; gap: 22px; }
   .watch-tabs button { font-size: 14px; }
   .watch-pane { max-height: 270px; }
+  #transcript { max-height: 310px; overflow-y: auto; }
+  .sync-row { grid-template-columns: 1fr 40px 80px 40px; }
+  .sync-row button { width: 40px; height: 40px; }
+  #pane-captions select, #pane-captions .sync-row input[type="number"] { font-size: 16px; }
+  #pane-captions .text-button, #pane-captions summary { line-height: 28px; }
   #watch-side #next-video { flex: 1; min-width: 0; }
   .player-next { flex-direction: row; flex-wrap: wrap; align-items: center; }
 }
 @media (max-width: 780px) {
   .player-modal { width: 100%; padding: 12px 12px calc(18px + env(safe-area-inset-bottom)); }
   .player-modal .video-frame { position: sticky; top: 0; z-index: 1; }
+  /* Keep the picture in view while comparing the sync controls with playback. */
+  #player-modal:not(.mini-player) .watch-layout:has(#pane-captions:not([hidden])) .watch-main { display: contents; }
+  .player-modal:has(#pane-captions:not([hidden])) { scroll-padding-top: min(57vw, 46dvh); }
+  #player-modal:not(.mini-player) .player-modal:has(#pane-captions:not([hidden])) .video-frame:not(:fullscreen) {
+    max-height: 44dvh; box-shadow: 0 -12px 0 12px var(--panel);
+  }
+  .player-modal:has(#pane-captions:not([hidden])):has(.portrait-player) { scroll-padding-top: 46dvh; }
   .player-modal #player-close, .player-modal:has(#watch-side[hidden]) #player-close { top: 18px; right: 18px; }
   .watch-bar { gap: 4px; }
   .watch-bar .secondary, .watch-bar select { padding-inline: 8px; }

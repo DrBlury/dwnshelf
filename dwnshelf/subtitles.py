@@ -11,16 +11,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MAX_CAPTION_BYTES = 4 * 1024 * 1024
-# movie.vtt, movie.en.srt, movie.pt-BR.forced.vtt, movie.en-orig.vtt
+# movie.vtt, movie.en.srt, movie.pt-BR.forced.ass, movie.en-orig.vtt
 TRACK_SUFFIX = re.compile(
-    r"(?:\.([a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}))?"
-    r"(?:\.(forced|sdh|cc|orig))?\.(vtt|srt)",
+    r"(?:\.((?!(?:sdh|cc)\.)[a-z]{2,3}(?:[-_][a-z0-9]{2,8}){0,3}))?"
+    r"(?:\.(forced|sdh|cc|orig))?\.(vtt|srt|ass|ssa)",
     re.IGNORECASE | re.ASCII,
 )
 TIMING = re.compile(
     r"(\d{1,3}:[0-5]\d:[0-5]\d)[,.](\d{3})\s*-->\s*"
     r"(\d{1,3}:[0-5]\d:[0-5]\d)[,.](\d{3})(?:\s+.*)?"
 )
+ASS_TIME = re.compile(r"(\d{1,3}:[0-5]\d:[0-5]\d)\.(\d{2})")
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,7 @@ def find_tracks(file_path: str | None, library_root: Path) -> list[Track]:
         if not media.is_relative_to(library_root.resolve()) or not media.is_file():
             return []
         for path in media.parent.iterdir():
-            if not path.name.startswith(media.stem + "."):
+            if path.name[: len(media.stem)].casefold() != media.stem.casefold():
                 continue
             match = TRACK_SUFFIX.fullmatch(path.name[len(media.stem) :])
             if not match:
@@ -63,12 +64,36 @@ def find_tracks(file_path: str | None, library_root: Path) -> list[Track]:
             ):
                 continue
             key = hashlib.sha256(os.fsencode(path.name)).hexdigest()[:20]
-            tracks.append(Track(path, key, match[1] or "und", match[2] or ""))
+            language = (match[1] or "und").replace("_", "-")
+            tracks.append(Track(path, key, language, match[2] or ""))
             if len(tracks) == 32:
                 break
     except (OSError, RuntimeError):
         return []
     return sorted(tracks, key=lambda track: track.path.name)
+
+
+def _ass_to_vtt(contents: str) -> str:
+    # Standard SSA and ASS both put Start/End in columns 2/3 and Text last.
+    # Keep dialogue and line breaks. Fonts, drawings and overrides stay inert.
+    cues = []
+    for line in contents.splitlines():
+        if not line.startswith("Dialogue:"):
+            continue
+        columns = line.split(",", 9)
+        if len(columns) != 10 or re.search(r"\{[^{}]*\\p[1-9]", columns[9]):
+            continue
+        times = []
+        for field in columns[1:3]:
+            if match := ASS_TIME.fullmatch(field.strip()):
+                times.append(f"{match[1].zfill(8)}.{match[2]}0")
+        text = re.sub(r"\{[^{}]*\}", "", columns[9]).strip()
+        text = re.sub(r"\\[Nn]", "\n", text.replace(r"\h", " ")).strip()
+        if len(times) == 2 and text:
+            cues.append(f"{times[0]} --> {times[1]}\n{html.escape(text, quote=False)}")
+    if not cues:
+        raise ValueError("No readable subtitles")
+    return "WEBVTT\n\n" + "\n\n".join(cues) + "\n"
 
 
 def _srt_to_vtt(contents: str) -> str:
@@ -106,6 +131,8 @@ def read_track(track: Track) -> str:
     text = data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
     if track.path.suffix.lower() == ".srt":
         return _srt_to_vtt(text)
+    if track.path.suffix.lower() in {".ass", ".ssa"}:
+        return _ass_to_vtt(text)
     if not re.match(r"^WEBVTT(?:[ \t\n]|$)", text):
         raise ValueError("Not a WebVTT subtitle file")
     return text

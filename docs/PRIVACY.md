@@ -8,13 +8,15 @@ Dwnshelf is designed for a small group of trusted people. The local installation
 
 | Scope | Examples |
 | --- | --- |
-| Per signed-in viewer | Resume points, watch history, Watch later, bookmarks, saved filters and home layout |
+| Per signed-in viewer | Resume points, watch history, per-video audio and subtitle settings, Watch later, bookmarks, saved filters and home layout |
 | Shared library | Files, sources, downloads, collections, favorites, tags, descriptions, artwork, episode corrections and server settings |
-| This browser | Theme choice and player preferences |
+| This browser | Theme choice, playback speed, subtitle defaults and locally added subtitle files |
 
 The app stores viewer associations using an identity derived from the issuer and subject. A signed session cookie contains a limited profile. The app drops access and identity tokens after sign-in. Keep the session secret and browser cookies private.
 
 ## What stays on disk
+
+**Add subtitle files** saves a copy in this browser for the current video and viewing profile. The server receives a random identifier for each file. The file names and subtitle text stay on this device. Choose **Forget local files for this video** to remove those copies. Pinyin is generated in the browser using a dictionary bundled with Dwnshelf.
 
 - **Library** contains originals and any downloaded files, artwork, subtitles and metadata sidecars.
 - **Data** contains the SQLite catalog, cached images, preview frames, browser copies and optional session files. Catalog rows and job records can include titles, source URLs and filesystem paths.

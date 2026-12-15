@@ -12,6 +12,7 @@ import re
 import shutil
 import stat
 import tempfile
+from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -46,51 +47,132 @@ async def _terminate(process: asyncio.subprocess.Process) -> None:
     if process.returncode is None:
         with suppress(ProcessLookupError):
             process.kill()
+    if process.stdout is not None:
+        # A piped process may still be waiting for its full output buffer to drain.
+        await process.stdout.read()
+    if process.returncode is None:
         await process.wait()
 
 
-async def _probe(binary: str, path: Path) -> dict[str, Any]:
+async def read_output(*command: str, limit: int, timeout: int) -> bytes:
+    """Bound tool output before parsing, including tags and subtitle text."""
     process = await asyncio.create_subprocess_exec(
+        *command,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        assert process.stdout is not None
+        async with asyncio.timeout(timeout):
+            output = bytearray()
+            while chunk := await process.stdout.read(65536):
+                output.extend(chunk)
+                if len(output) > limit:
+                    raise ValueError("Media output too large")
+            if await process.wait():
+                raise ValueError("Could not read media")
+            return bytes(output)
+    finally:
+        await _terminate(process)
+
+
+def _playback_tracks(streams: list[dict], media_type: str) -> list[dict]:
+    tracks = []
+    for stream in streams:
+        if stream.get("codec_type") != media_type:
+            continue
+        index = stream.get("index")
+        if type(index) is not int or not 0 <= index < 32:
+            continue
+        tags = stream.get("tags", {})
+        language = tags.get("language", "und").replace("_", "-")
+        if not re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}", language):
+            language = "und"
+        flags = stream.get("disposition", {})
+        kinds = [
+            label
+            for flag, label in (
+                ("forced", "forced"),
+                ("hearing_impaired", "SDH"),
+                ("visual_impaired", "description"),
+                ("comment", "commentary"),
+            )
+            if flags.get(flag)
+        ]
+        codec = stream.get("codec_name", "unknown")
+        track = {
+            "index": index,
+            "language": language,
+            "kind": " · ".join(kinds),
+            "format": codec.upper(),
+            "default": bool(flags.get("default")),
+        }
+        if media_type == "subtitle":
+            # Bitmap subtitles would require OCR or burning into the picture.
+            track.update(
+                key=f"embedded-{index}",
+                supported=codec
+                in {
+                    "subrip",
+                    "mov_text",
+                    "webvtt",
+                    "ass",
+                    "ssa",
+                    "text",
+                    "microdvd",
+                    "sami",
+                    "realtext",
+                    "subviewer",
+                    "mpl2",
+                    "jacosub",
+                },
+            )
+        else:
+            track["channels"] = stream.get("channels")
+        tracks.append(track)
+    return tracks
+
+
+async def _probe(binary: str, path: Path) -> dict[str, Any]:
+    raw = await read_output(
         binary,
         "-v",
         "error",
         *INPUT_OPTIONS,
         "-show_entries",
-        "stream=codec_type,codec_name,width,height,channels:stream_disposition=attached_pic:format=duration",
+        "stream=index,codec_type,codec_name,width,height,channels:stream_tags=language:"
+        "stream_disposition=attached_pic,default,forced,hearing_impaired,visual_impaired,comment:"
+        "format=duration",
         "-of",
         "json",
         str(path),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
+        limit=256 * 1024,
+        timeout=12,
     )
-    try:
-        # The projection excludes tags, paths and other unbounded metadata.
-        raw, _ = await asyncio.wait_for(process.communicate(), timeout=12)
-        if process.returncode:
-            raise CopyError("Could not read the file’s media tracks.")
-        info = json.loads(raw)
-        streams = info.get("streams", [])
-        video = next(
-            (
-                s
-                for s in streams
-                if s.get("codec_type") == "video"
-                and not s.get("disposition", {}).get("attached_pic")
-            ),
-            {},
-        )
-        audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
-        duration = float(info.get("format", {}).get("duration") or 0)
-        return {
-            "duration": duration if math.isfinite(duration) and duration > 0 else None,
-            "video": video.get("codec_name"),
-            "width": video.get("width"),
-            "height": video.get("height"),
-            "audio": audio.get("codec_name"),
-            "channels": audio.get("channels"),
-        }
-    finally:
-        await _terminate(process)
+    info = json.loads(raw)
+    streams = info.get("streams", [])
+    video = next(
+        (
+            s
+            for s in streams
+            if s.get("codec_type") == "video"
+            and not s.get("disposition", {}).get("attached_pic")
+        ),
+        {},
+    )
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    duration = float(info.get("format", {}).get("duration") or 0)
+    return {
+        "duration": duration if math.isfinite(duration) and duration > 0 else None,
+        "video": video.get("codec_name"),
+        "width": video.get("width"),
+        "height": video.get("height"),
+        "audio": audio.get("codec_name"),
+        "channels": audio.get("channels"),
+        "audio_tracks": _playback_tracks(streams, "audio"),
+        "subtitles": _playback_tracks(streams, "subtitle"),
+    }
 
 
 class BrowserCopies:
@@ -112,6 +194,7 @@ class BrowserCopies:
         self.progress = 0.0
         self.failure: tuple[str, str] | None = None
         self._probes = asyncio.Semaphore(2)
+        self._inspections: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._clearing = False
 
     def source(self, video_id: int) -> LocalMedia:
@@ -219,12 +302,19 @@ class BrowserCopies:
 
     async def inspect(self, source: LocalMedia) -> dict[str, Any]:
         async with self._probes:
+            if source.key in self._inspections:
+                self._inspections.move_to_end(source.key)
+                return self._inspections[source.key]
             try:
-                return await _probe(self.config.ffprobe_binary, source.path)
+                info = await _probe(self.config.ffprobe_binary, source.path)
             except (OSError, ValueError, TimeoutError) as exc:
                 raise CopyError(
                     "Media details could not be read. Check the file and FFprobe."
                 ) from exc
+            self._inspections[source.key] = info
+            if len(self._inspections) > 64:
+                self._inspections.popitem(last=False)
+            return info
 
     def status(self, source: LocalMedia) -> dict[str, Any]:
         result = {

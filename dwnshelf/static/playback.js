@@ -273,12 +273,14 @@ const devicePlayback = (() => {
   }
 
   function applyTracks(tracks) {
-    const index = tracks.findIndex((track) => track.language === language);
+    // Containers often use ISO 639-2 codes such as "eng" for "en" sidecars.
+    const canonical = (code) => {
+      try { return Intl.getCanonicalLocales(code)[0]; } catch { return code; }
+    };
+    const preferred = canonical(language);
+    const index = tracks.findIndex((track) => canonical(track.language) === preferred);
     if (index >= 0) byId('track-select').selectedIndex = index;
-    if (captions.checked) {
-      byId('show-subtitles').checked = true;
-      activateTranscript();
-    }
+    byId('show-subtitles').checked = captions.checked && tracks.length > 0;
   }
 
   function saveTracks() {
@@ -287,6 +289,7 @@ const devicePlayback = (() => {
     captions.checked = byId('show-subtitles').checked;
     save();
     activateTranscript();
+    rememberTracks();
   }
 
   function setRate(rate) {
@@ -309,7 +312,7 @@ const devicePlayback = (() => {
     }
     captions.addEventListener('change', () => {
       byId('show-subtitles').checked = captions.checked;
-      if (selectedTrack()) activateTranscript();
+      if (selectedTrack()) { activateTranscript(); rememberTracks(); }
       save();
     });
     sharing.addEventListener('change', () => { save(); update(); });

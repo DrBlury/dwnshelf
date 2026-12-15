@@ -118,6 +118,15 @@ CREATE INDEX IF NOT EXISTS idx_playback_recent
 CREATE INDEX IF NOT EXISTS idx_playback_video ON playback(video_id);
 CREATE INDEX IF NOT EXISTS idx_playback_history ON playback(viewer, last_played_at DESC, video_id DESC);
 
+-- A paused viewer can change languages without creating a history entry.
+CREATE TABLE IF NOT EXISTS track_preferences (
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    viewer TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    settings TEXT NOT NULL,
+    PRIMARY KEY (video_id, viewer)
+);
+
 CREATE TABLE IF NOT EXISTS watch_later (
     viewer TEXT NOT NULL,
     video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,

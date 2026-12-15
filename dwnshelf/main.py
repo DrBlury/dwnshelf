@@ -40,6 +40,7 @@ from .db import Database, SourceDeletedError
 from .formats import FORMAT_GROUPS, MEDIA_EXTENSIONS, FileFilter
 from .importer import parse_ytdl_sub_yaml, read_import_file
 from .service import DwnshelfService, PreviewBusyError
+from .track_api import install_tracks
 from .ytdlp import thumbnail_url, validate_public_url
 
 THUMBNAIL_PLACEHOLDER = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9">
@@ -485,6 +486,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
     install_catalog(app, viewer_key, _public_video)
+    install_tracks(app, viewer_key)
 
     @app.get("/api/collections")
     def list_collections(
