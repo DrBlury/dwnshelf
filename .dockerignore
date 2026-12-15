@@ -1,0 +1,13 @@
+# Build from application sources only. Keep settings, caches and catalogs on the host.
+**
+!.dockerignore
+!Dockerfile
+!pyproject.toml
+!dwnshelf/**/*.py
+!dwnshelf/schema.sql
+!dwnshelf/static/*.css
+!dwnshelf/static/*.html
+!dwnshelf/static/*.js
+!dwnshelf/static/brand/*.svg
+!dwnshelf/static/brand/archive.webp
+**/.*

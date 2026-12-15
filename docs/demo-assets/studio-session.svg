@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Illustrated creative studio">
+  <rect width="640" height="360" fill="#171D29"/>
+  <rect x="58" y="53" width="524" height="254" rx="18" fill="#242D3D" stroke="#39445A" stroke-width="4"/>
+  <circle cx="180" cy="180" r="82" fill="#5B7CFA"/>
+  <circle cx="180" cy="180" r="34" fill="#171D29"/>
+  <circle cx="180" cy="180" r="9" fill="#F7F8FA"/>
+  <path d="M306 122h213M306 162h172M306 202h198M306 242h138" stroke="#7F91AF" stroke-width="12" stroke-linecap="round"/>
+  <path d="M306 122h91M306 162h131M306 202h61M306 242h107" stroke="#8FA7FF" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="548" cy="279" r="8" fill="#4ADE80"/>
+</svg>

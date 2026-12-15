@@ -1,0 +1,31 @@
+# Standalone demo. Only sample artwork and the generator are mounted from the host.
+name: dwnshelf-preview
+services:
+  preview:
+    build: .
+    ports:
+      - "127.0.0.1:${DWNSHELF_DEMO_PORT:-18635}:8080"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /data:rw,uid=1000,gid=1000,mode=700,size=192m
+      - /library:rw,uid=1000,gid=1000,mode=700,size=192m
+      - /tmp:rw,mode=1777,size=96m
+    volumes:
+      - ./docs/demo-assets:/app/docs/demo-assets:ro
+      - ./scripts/create-demo-catalog.py:/app/scripts/create-demo-catalog.py:ro
+    environment:
+      DWNSHELF_WORKER_ENABLED: "false"
+      DWNSHELF_SCAN_ON_START: "false"
+      DWNSHELF_TRUSTED_HOSTS: "localhost,127.0.0.1"
+      DWNSHELF_SITE_THEME: midnight
+      DWNSHELF_PLAYBACK_CACHE_MAX_BYTES: "67108864"
+    command:
+      - sh
+      - -ec
+      - |
+        python scripts/create-demo-catalog.py --data-dir /data --library-dir /library
+        echo 'Open http://127.0.0.1:${DWNSHELF_DEMO_PORT:-18635} to try Dwnshelf.'
+        exec uvicorn dwnshelf.main:create_app --factory --host 0.0.0.0 --port 8080 --no-access-log

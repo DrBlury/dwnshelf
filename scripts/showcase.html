@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Dwnshelf · Guided tour</title>
+  <link rel="icon" href="{{MARK}}">
+  <style>
+    * { box-sizing: border-box }
+    :root { background: #090c14; color: #f6f7fc; color-scheme: dark; font: 16px/1.5 system-ui,-apple-system,sans-serif; -webkit-font-smoothing: antialiased }
+    body { margin: 0; min-height: 100svh; background: radial-gradient(ellipse at 92% 43%, #27336677, transparent 66%), radial-gradient(ellipse at 0% 12%, #1a326355, transparent 50%); }
+    [hidden] { display: none !important }
+    button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation }
+    button:disabled { opacity: .43; cursor: default }
+    :focus-visible { outline: 3px solid #b2c7ff; outline-offset: 4px }
+    svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+    #app { width: min(94%, 1760px); margin: 0 auto; display: grid; min-height: 100svh; grid-template-rows: auto 1fr auto }
+    header, footer, nav, .brand, .actions, .sequence, .jump, .position { display: flex; align-items: center }
+    header, footer { gap: 20px; justify-content: space-between; padding: 22px 0 }
+    header { border-bottom: 1px solid #d6dcff1c }
+    .brand { gap: 11px; font-size: 21px; font-weight: 720; letter-spacing: -.04em }
+    .brand img { width: 34px; height: 34px }
+    .brand span { color: #acb6cd; font-size: 14px; font-weight: 500; letter-spacing: 0; padding-left: 16px; border-left: 1px solid #ffffff24; margin-left: 5px }
+    nav { gap: clamp(18px, 2.4vw, 36px) }
+    nav button { color: #b7c1d9; font-size: 14px; font-weight: 550; position: relative; padding: 10px 0 }
+    nav button::after { position: absolute; content: ""; bottom: -23px; left: 0; right: 0; height: 3px; border-radius: 2px; background: transparent }
+    nav button[aria-current] { color: white }
+    nav button[aria-current]::after { background: #8ba1ff }
+    nav button:hover { color: white }
+    .jump { font-size: 13px; font-weight: 600; position: relative; padding: 10px 13px; gap: 13px; border: 1px solid #ffffff2b; border-radius: 10px; white-space: nowrap; background: #ffffff06 }
+    .jump svg { width: 16px }
+    .jump:focus-within { outline: 3px solid #b2c7ff; outline-offset: 3px }
+    .jump:hover { background: #ffffff13 }
+    select { appearance: none; overflow: hidden; opacity: 0; position: absolute; inset: 0; width: 100%; height: 100% }
+    option, optgroup { background: #151a2a; color: #fff }
+    main { display: grid; grid-template-columns: minmax(232px, .295fr) minmax(0, 1fr); align-content: center; align-items: center; gap: clamp(24px, 3.3vw, 68px); padding-block: 34px }
+    .words { padding-left: 4px; min-width: 0 }
+    #chapter { display: block; color: #a4baff; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; margin-bottom: 20px }
+    h1 { font-size: clamp(36px, 3.25vw, 64px); margin: 0 0 22px; letter-spacing: -.047em; line-height: 1.05; font-weight: 720; text-wrap: balance; overflow-wrap: anywhere }
+    #copy { font-size: clamp(16px, 1.23vw, 22px); line-height: 1.58; max-width: 34ch; color: #c3cce1; margin: 0; text-wrap: pretty }
+    .actions { gap: 10px; margin-top: 40px }
+    .actions button { display: flex; gap: 14px; align-items: center; justify-content: center; min-height: 48px; font-size: 15px; font-weight: 620; border-radius: 12px; padding: 9px 16px; background: #fff1; border: 1px solid #ffffff1f }
+    .actions svg { flex: none }
+    .actions button:hover:enabled { background: #ffffff1e }
+    #back { width: 48px; flex: none }
+    #next { background: #9ab0ff; color: #0c1432; border-color: transparent; padding-inline: 20px }
+    #next:hover { background: #bdcaff }
+    .stage { min-width: 0; display: grid; place-items: center; position: relative }
+    figure { position: relative; margin: 0; width: min(100%, max(68vw, 108svh)); animation: arrive .25s ease-out both }
+    figure.phone { width: min(100%, 33svh); border-radius: 8% / 3.8%; padding: 5px; background: #1c2232; outline: 1px solid #aac2ff55 }
+    #enlarge { display: block; width: 100%; overflow: hidden; border-radius: 14px; cursor: zoom-in; outline: 1px solid #bcc8ff30; box-shadow: 0 30px 90px -26px #000b, 0 0 50px #10245230 }
+    #enlarge:focus-visible { outline: 3px solid #b2c7ff }
+    #picture { display: block; width: 100%; height: auto; user-select: none }
+    .phone #enlarge { border-radius: 7% / 3.4%; outline: 0 }
+    .zoom { position: absolute; bottom: 10px; right: 10px; color: white; background: #060912cc; border: 1px solid #ffffff30; border-radius: 10px; padding: 7px; display: grid; place-items: center; opacity: 0 }
+    #enlarge:hover .zoom, #enlarge:focus-visible .zoom { opacity: 1 }
+    #target { position: absolute; border-radius: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); display: grid; place-items: center; color: #f9fbff; scroll-margin: 75px }
+    #target::before { content: ""; display: block; position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #4a66ed; border: 2px solid #fff; box-shadow: 0 2px 6px #0008, 0 0 0 7px #879aff70 }
+    #target:hover::before { background: #253aad; transform: scale(1.13) }
+    #target svg { width: 16px; height: 16px; stroke-width: 2.5; position: relative }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes beacon { 0%, 15% { box-shadow: 0 2px 6px #0008, 0 0 0 5px #879aff99 } 85%,100% { box-shadow: 0 2px 6px #0008, 0 0 0 14px #7896ff00 } }
+      #target::before { animation: beacon 2.45s ease-out 2 }
+      @keyframes arrive { from { opacity: .2; transform: translateY(5px) } to { opacity: 1; transform: none } }
+    }
+    footer { border-top: 1px solid #d6dcff1c; font-size: 13px; color: #a5b1ca; gap: 18px }
+    .position { gap: 16px; font-variant-numeric: tabular-nums; color: #d1d9ee; font-weight: 600; white-space: nowrap }
+    .track { height: 4px; width: clamp(90px, 14vw, 240px); border-radius: 8px; overflow: hidden; background: #ebf1ff20 }
+    #fill { height: 100%; background: #94acff }
+    .sequence { gap: 9px }
+    kbd { border: 1px solid #ffffff27; padding: 2px 7px; border-radius: 5px; font: 14px/1 system-ui; color: #dae2fa }
+    dialog { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #05080ff8; color: white }
+    #close { position: fixed; top: 16px; right: 16px; padding: 10px 17px; border-radius: 12px; background: #161c2ffb; border: 1px solid #b1c2ff80; font-size: 15px; font-weight: 650; z-index: 1 }
+    #pan { width: 100%; height: 100%; overflow: auto; display: grid; align-items: safe center; justify-items: safe center }
+    #large { display: block; width: auto; height: auto; max-width: 98vw; max-height: 94dvh; cursor: zoom-in }
+    #large.full { max-width: none; max-height: none; cursor: zoom-out }
+    @media (max-width: 1120px) {
+      .brand span { display: none }
+      .actions button { font-size: 14px }
+      #next { padding-inline: 14px }
+      .words { padding-left: 0 }
+    }
+    @media (min-width: 901px) and (max-height: 805px) {
+      main { padding-block: 18px }
+      header, footer { padding-block: 14px }
+      nav button::after { bottom: -15px }
+      figure { width: min(100%, max(58vw, 160svh - 264px)) }
+      figure.phone { width: min(100%, 33svh) }
+    }
+    @media (max-width: 900px) {
+      #app { width: min(92%, 760px) }
+      header { padding-block: 16px }
+      nav, .sequence { display: none }
+      main { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 24px }
+      .stage { grid-row: 1 }
+      figure { width: 100% }
+      figure.phone { width: min(100%, 21svh) }
+      .words { text-align: center }
+      #chapter { margin-bottom: 10px; font-size: 11px }
+      h1 { font-size: clamp(27px, 5vw, 38px); margin-bottom: 10px }
+      #copy { font-size: 16px; margin: auto; max-width: 47ch }
+      .actions { margin-top: 24px; justify-content: center }
+      #next { min-width: min(190px, 62vw) }
+      footer { padding-block: 16px; justify-content: center; font-size: 12px; flex-wrap: wrap }
+      .brand { font-size: 18px }
+      .brand img { width: 30px; height: 30px }
+      .position { gap: 10px }
+      #enlarge { border-radius: 9px }
+      #target::before { width: 18px; height: 18px }
+    }
+    @media (max-width: 530px) {
+      header { gap: 5px; padding-block: 11px }
+      .jump { gap: 6px; font-size: 12px; padding: 10px }
+      .brand { gap: 7px; font-size: 17px }
+      #copy { font-size: 15px }
+      footer { flex-direction: column; gap: 10px; padding-block: 12px }
+      .track { width: 54vw }
+      #target { max-width: 34px }
+    }
+    @media (max-width: 530px) and (max-height: 720px) {
+      main { gap: 16px; padding-block: 12px }
+      .actions { margin-top: 15px }
+      #copy { font-size: 14px }
+      h1 { font-size: 24px }
+      footer { padding-block: 8px; gap: 5px }
+      figure.phone { width: min(100%, 19svh) }
+    }
+    @media (max-width: 370px) and (max-height: 660px) {
+      main { gap: 12px; padding-block: 9px }
+      .actions { margin-top: 10px }
+      #chapter, h1 { margin-bottom: 7px }
+      #copy { line-height: 1.45 }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand"><img alt="" src="{{MARK}}">Dwnshelf<span>Guided tour</span></div>
+      <nav aria-label="Tour sections"></nav>
+      <label class="jump">All screens<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><select id="jump" aria-label="All screens"></select></label>
+    </header>
+    <main>
+      <section class="words" aria-label="Tour step">
+        <div aria-live="polite" aria-atomic="true">
+          <span id="chapter"></span>
+          <h1></h1>
+          <p id="copy"></p>
+        </div>
+        <div class="actions">
+          <button id="back" aria-label="Previous screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+          <button id="next"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </div>
+      </section>
+      <div class="stage">
+        <figure>
+          <button id="enlarge" title="Enlarge screen" aria-label="Enlarge screen">
+            <img id="picture" alt="" draggable="false">
+            <span class="zoom"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span>
+          </button>
+          <button id="target" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </figure>
+      </div>
+    </main>
+    <footer>
+      <div class="position"><span id="count"></span><div class="track"><div id="fill"></div></div></div>
+      <span>Captured screens · Fictional library · Offline tour</span>
+      <span class="sequence"><kbd>←</kbd><kbd>→</kbd> Navigate <span>·</span> Click an image to zoom</span>
+    </footer>
+  </div>
+  <dialog aria-label="Full screen preview">
+    <button id="close" autofocus>Close</button>
+    <div id="pan"><img id="large" alt=""></div>
+  </dialog>
+  <script type="application/json" id="data">{{SCREENS}}</script>
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const slides = JSON.parse($('#data').textContent);
+    let at = 0;
+    for (const section of new Set(slides.map(s => s.section))) {
+      const first = slides.findIndex(s => s.section === section);
+      const button = document.createElement('button');
+      button.textContent = section;
+      button.onclick = () => show(first);
+      $('nav').append(button);
+      const group = document.createElement('optgroup');
+      group.label = section;
+      slides.forEach((s, i) => { if (s.section === section) group.append(new Option(s.title, i)); });
+      $('#jump').append(group);
+    }
+    function show(i) {
+      at = i === slides.length ? 0 : Math.max(0, i);
+      const s = slides[at];
+      const index = String(at + 1).padStart(2, '0');
+      const action = s.action || (at === slides.length - 1 ? 'Start again' : 'Next screen');
+      $('#chapter').textContent = index + '  /  ' + s.section;
+      $('h1').textContent = s.title;
+      $('#copy').textContent = s.copy;
+      $('#jump').value = at;
+      $('#count').textContent = index + ' / ' + slides.length;
+      $('#fill').style.width = (at + 1) / slides.length * 100 + '%';
+      for (const button of $('nav').children) {
+        if (button.textContent === s.section) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
+      }
+      $('#back').disabled = !at;
+      $('#next span').textContent = action;
+      $('#picture').width = s.width;
+      $('#picture').height = s.height;
+      $('#picture').alt = s.section + ' · ' + s.title;
+      $('#picture').src = s.image;
+      $('#enlarge').setAttribute('aria-label', 'Enlarge screen · ' + s.title);
+      $('figure').classList.toggle('phone', s.height > s.width);
+      const target = $('#target');
+      if (!s.point && document.activeElement === target) $('#next').focus({ preventScroll: true });
+      target.hidden = !s.point;
+      if (s.point) {
+        target.setAttribute('aria-label', action);
+        target.title = action;
+        target.style.left = 'clamp(16px, ' + s.point[0] * 100 + '%, 100% - 16px)';
+        target.style.top = 'clamp(16px, ' + s.point[1] * 100 + '%, 100% - 16px)';
+      }
+      // Some attachment viewers give the document an opaque origin.
+      try {
+        if (location.hash !== '#' + s.key) history.replaceState(null, '', '#' + s.key);
+      } catch { /* The guide can still be navigated with the controls. */ }
+      document.title = s.title + ' · Dwnshelf tour';
+      if (window.scrollY > 0) window.scrollTo(0, 0);
+    }
+    function next() { show(at + 1); }
+    function prev() { show(at - 1); }
+    $('#next').onclick = $('#target').onclick = next;
+    $('#back').onclick = prev;
+    $('#jump').onchange = e => show(Number(e.target.value));
+    $('#enlarge').onclick = () => {
+      $('#large').classList.remove('full');
+      $('#large').src = slides[at].image;
+      $('#large').alt = $('#picture').alt;
+      $('dialog').showModal();
+    };
+    $('#large').onclick = () => $('#large').classList.toggle('full');
+    $('#close').onclick = () => $('dialog').close();
+    document.addEventListener('keydown', e => {
+      if ($('dialog').open || e.target.matches('select') || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'ArrowRight') next();
+      else if (e.key === 'ArrowLeft') prev();
+      else if (e.key === 'Home') show(0);
+      else if (e.key === 'End') show(slides.length - 1);
+      else return;
+      e.preventDefault();
+    });
+    let x = 0, y = 0;
+    $('#app').addEventListener('touchstart', e => { x = e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true });
+    $('#app').addEventListener('touchend', e => {
+      if (e.touches.length || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+      if (Math.abs(dx) > Math.max(55, 1.6 * Math.abs(dy))) dx < 0 ? next() : prev();
+    }, { passive: true });
+    show(slides.findIndex(s => s.key === location.hash.slice(1)));
+  </script>
+</body>
+</html>

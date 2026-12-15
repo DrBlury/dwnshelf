@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Illustrated garden workshop">
+  <rect width="640" height="360" fill="#E7F1E3"/>
+  <path d="M0 275c92-35 182-21 267 4s173 35 373-15v96H0Z" fill="#7EB780"/>
+  <path d="M220 135h252v167H220Z" fill="#F8F3E8"/>
+  <path d="m194 144 152-99 154 99Z" fill="#B96052"/>
+  <path d="M325 202h59v100h-59zm-75-24h50v54h-50zm160 0h34v54h-34z" fill="#59728D"/>
+  <path d="M84 286c-9-77 17-133 70-166-8 54-29 105-70 166Zm43 8c2-70 34-113 94-129-24 50-55 94-94 129Z" fill="#3E855C"/>
+  <circle cx="103" cy="196" r="16" fill="#F4A2A9"/><circle cx="159" cy="232" r="13" fill="#FFD477"/>
+  <circle cx="521" cy="87" r="35" fill="#FFD477"/>
+</svg>

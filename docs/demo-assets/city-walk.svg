@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Illustrated city walk">
+  <rect width="640" height="360" fill="#F3DCCF"/>
+  <circle cx="94" cy="79" r="36" fill="#FFB36B"/>
+  <path d="M0 132h143v228H0zm153-52h125v280H153zm137 84h113v196H290zm124-58h144v254H414zm155 44h71v210h-71z" fill="#5D6E8E"/>
+  <path d="M16 163h42v34H16zm73 0h38v34H89zm86-54h33v40h-33zm50 0h32v40h-32zm84 81h31v38h-31zm48 0h30v38h-30zm79-53h36v39h-36zm54 0h43v39h-43z" fill="#FFE6A5"/>
+  <path d="M0 300h640v60H0Z" fill="#313C55"/>
+  <path d="m270 360 55-96h33l54 96Z" fill="#EBEEF5"/>
+  <path d="M335 278v30m0 18v22" stroke="#F5B65B" stroke-width="6" stroke-linecap="round"/>
+</svg>

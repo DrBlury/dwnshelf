@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Illustrated alpine lake">
+  <rect width="640" height="360" fill="#DCE9F7"/>
+  <circle cx="514" cy="79" r="39" fill="#FFD477"/>
+  <path d="M0 230 145 90l78 80 80-115 171 175Z" fill="#6E82A7"/>
+  <path d="m145 90 35 36 43 44-27 1-50-31-54 55-39 11Z" fill="#F7F9FC"/>
+  <path d="m303 55 54 73 28 31-41-15-41 21-43-9Z" fill="#F7F9FC"/>
+  <path d="M0 224h640v136H0Z" fill="#5B7CFA"/>
+  <path d="M0 267c88-29 159 28 241 2s154-11 223 7 116 2 176-14v98H0Z" fill="#88A5FF" opacity=".75"/>
+  <path d="M60 206h10v50H60zm22-25h12v73H82zm480 9h11v66h-11zm20 18h9v48h-9z" fill="#25446D"/>
+</svg>

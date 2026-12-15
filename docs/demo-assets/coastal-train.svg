@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Illustrated coastal train">
+  <rect width="640" height="360" fill="#D9ECF0"/>
+  <path d="M0 180c102-75 193-82 283-5 90 78 186 66 357-23v208H0Z" fill="#67A7BD"/>
+  <path d="M0 260c117-59 231-42 345 11s209 34 295-10v99H0Z" fill="#3E718D"/>
+  <path d="M76 191h385c28 0 50 22 50 50v28H76Z" fill="#F7F2E7"/>
+  <path d="M98 210h76v37H98zm94 0h76v37h-76zm94 0h76v37h-76zm94 0h76v37h-76z" fill="#5B7CFA"/>
+  <path d="M59 278h469" stroke="#2E394E" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="151" cy="279" r="19" fill="#252D3B"/><circle cx="433" cy="279" r="19" fill="#252D3B"/>
+  <circle cx="551" cy="76" r="38" fill="#FFD477"/>
+</svg>

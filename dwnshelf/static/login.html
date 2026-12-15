@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="description" content="{{SITE_DESCRIPTION}}" />
+    <title>Sign in — {{SITE_NAME}}</title>
+    <link rel="icon" href="/static/brand/favicon.svg" type="image/svg+xml" />
+    <!-- DWNSHELF_SITE_DATA -->
+    <script src="/static/theme-init.js?v={{ASSET_VERSION}}"></script>
+    <link rel="stylesheet" href="/static/styles.css?v={{ASSET_VERSION}}" />
+    <script src="/static/login.js?v={{ASSET_VERSION}}" defer></script>
+  </head>
+  <body class="login-page">
+    <main class="login-shell">
+      <section class="login-story" aria-label="About this library">
+        <div class="login-brand"><img data-site-logo src="/static/brand/logo-mark.svg" alt="" /><span data-site-name>{{SITE_NAME}}</span></div>
+        <div class="login-story-copy">
+          <p class="login-kicker">A calmer way to keep media</p>
+          <h1 data-site-tagline>{{SITE_TAGLINE}}</h1>
+          <p data-site-description>{{SITE_DESCRIPTION}}</p>
+        </div>
+        <div class="login-principles" aria-label="Product principles">
+          <span>Private by design</span><span>Your files stay yours</span><span>OpenID Connect</span>
+        </div>
+      </section>
+      <section class="login-card" aria-labelledby="login-title">
+        <div class="login-card-mark"><img data-site-logo src="/static/brand/logo-mark.svg" alt="" /></div>
+        <p class="eyebrow">Private library</p>
+        <h2 id="login-title">Welcome back</h2>
+        <p>Continue with <strong data-auth-provider>{{PROVIDER_NAME}}</strong> to open this media library.</p>
+        <div class="login-notice" id="login-notice" role="status" hidden></div>
+        <a class="primary login-action" id="login-link" href="/auth/login">Continue to sign in <span aria-hidden="true">→</span></a>
+        <small>Your password is handled by the identity provider and is never shared with this site.</small>
+      </section>
+    </main>
+  </body>
+</html>

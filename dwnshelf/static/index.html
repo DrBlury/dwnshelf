@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="description" content="{{SITE_DESCRIPTION}}" />
+    <title>{{SITE_NAME}} — media library</title>
+    <link rel="icon" href="/static/brand/favicon.svg" type="image/svg+xml" />
+    <!-- DWNSHELF_SITE_DATA -->
+    <script src="/static/theme-init.js"></script>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="/static/library.css" />
+    <link rel="stylesheet" href="/static/catalog.css" />
+    <link rel="stylesheet" href="/static/watch.css" />
+    <link rel="stylesheet" href="/static/groups.css" />
+    <link rel="stylesheet" href="/static/series.css" />
+    <link rel="stylesheet" href="/static/inbox.css" />
+    <link rel="stylesheet" href="/static/tv.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <img class="brand-mark" data-site-logo src="/static/brand/logo-mark.svg" alt="" />
+          <div><strong data-site-name>{{SITE_NAME}}</strong><span data-site-tagline>Your library, on your terms.</span></div>
+        </div>
+
+        <nav aria-label="Primary navigation">
+          <button class="nav-item active" data-view="dashboard">
+            <span data-icon="home"></span>Overview
+          </button>
+          <button class="nav-item" data-view="library">
+            <span data-icon="library"></span>Library
+          </button>
+          <button class="nav-item" data-view="my-collections">
+            <span data-icon="stack"></span>Collections
+          </button>
+          <button class="nav-item" data-view="watch-later">
+            <span data-icon="later"></span>Watch later
+          </button>
+          <button class="nav-item" data-view="favorites">
+            <span data-icon="star"></span>Favorites
+            <span class="nav-count" id="favorite-count" hidden>0</span>
+          </button>
+          <button class="nav-item" data-view="history">
+            <span data-icon="history"></span>History
+          </button>
+          <p class="nav-group">Downloads</p>
+          <button class="nav-item" data-view="new-videos">
+            <span data-icon="clock"></span>New videos
+            <span class="nav-count" id="new-video-count" hidden>0</span>
+          </button>
+          <button class="nav-item" data-view="sources">
+            <span data-icon="rss"></span>Sources
+          </button>
+          <div id="plugin-navigation"></div>
+          <button class="nav-item" data-view="notifications">
+            <span data-icon="bell"></span>Notifications
+            <span class="nav-count alert" id="notification-count" hidden>0</span>
+          </button>
+          <button class="nav-item" data-view="jobs">
+            <span data-icon="activity"></span>Activity
+            <span class="nav-count" id="active-job-count" hidden>0</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <button class="nav-item" data-view="settings">
+            <span data-icon="settings"></span>Settings
+          </button>
+          <div class="account-card" id="account-card" hidden>
+            <span class="account-avatar" id="account-avatar"><span id="account-initials">?</span><img id="account-picture" alt="" referrerpolicy="no-referrer" hidden /></span>
+            <span class="account-copy"><strong id="account-name">Signed-in user</strong><small id="account-email"></small></span>
+            <form action="/auth/logout" method="post"><button class="account-logout" type="submit" title="Sign out" aria-label="Sign out"><span data-icon="logout"></span></button></form>
+          </div>
+          <div class="service-state"><i id="health-dot"></i><span id="health-label">Connecting…</span></div>
+        </div>
+      </aside>
+      <button class="sidebar-scrim" id="sidebar-scrim" type="button" aria-label="Close navigation" hidden></button>
+
+      <main>
+        <header class="topbar">
+          <button class="menu-button" id="menu-button" aria-label="Open navigation" aria-expanded="false"><span data-icon="menu"></span></button>
+          <button id="collapse-nav" class="icon-button" aria-label="Collapse navigation" title="Collapse navigation"><span data-icon="panel"></span></button>
+          <h1 id="page-title">Overview</h1>
+          <button type="button" class="icon-button" id="customize-home" title="Customize Overview" aria-label="Customize Overview" hidden><span data-icon="sliders"></span></button>
+          <div class="topbar-actions">
+            <button class="search-launch" id="search-launch" aria-label="Search library"><span data-icon="search"></span><span>Search library</span><kbd>/</kbd></button>
+            <button class="icon-button" id="open-tv" title="TV mode" aria-label="TV mode" hidden><span data-icon="tv"></span></button>
+            <button class="icon-button" id="refresh-button" title="Refresh" aria-label="Refresh"><span data-icon="refresh"></span></button>
+            <button class="primary small" id="top-add-button" aria-label="Add source"><span data-icon="plus"></span><span class="top-add-label">Add source</span></button>
+          </div>
+        </header>
+
+        <div class="content">
+          <div class="refresh-error panel" id="refresh-error" role="alert" hidden><span data-icon="warning"></span>
+            <div><strong>Couldn’t refresh this view</strong><p id="refresh-error-copy"></p></div>
+            <button class="secondary" id="retry-view">Try again</button>
+          </div>
+          <section class="view" id="tv" data-page="tv" aria-label="TV mode">
+            <div class="tv-scene" aria-hidden="true"></div>
+            <div class="tv-bar">
+              <div class="tv-brand"><img data-site-logo src="/static/brand/logo-mark.svg" alt="" /><span data-site-name>Dwnshelf</span></div>
+              <button id="tv-full" aria-label="Full screen" title="Full screen (F)" aria-pressed="false" hidden><span data-icon="expand"></span></button>
+              <button id="tv-exit" aria-label="Exit TV mode" title="Exit TV mode (Esc)"><span data-icon="close"></span></button>
+            </div>
+            <div class="tv-feature">
+              <div class="tv-summary" aria-live="polite" aria-atomic="true">
+                <p id="tv-byline"></p>
+                <h1 id="tv-title">Loading library…</h1>
+                <p id="tv-info"></p>
+                <p id="tv-description"></p>
+              </div>
+              <button id="tv-play" hidden></button>
+            </div>
+            <div class="tv-browse">
+              <div class="tv-navigation">
+                <nav aria-label="TV shelves" id="tv-shelves"></nav>
+                <div class="tv-position">
+                  <span id="tv-counter"></span>
+                  <button type="button" id="tv-previous" aria-label="Previous title"><span data-icon="left"></span></button>
+                  <button type="button" id="tv-next" aria-label="Next title"><span data-icon="right"></span></button>
+                </div>
+              </div>
+              <div id="tv-strip" role="group" aria-label="Choose a title"></div>
+              <div class="tv-help"><span><span data-icon="left"></span><span data-icon="right"></span> Titles</span>
+                <span><span data-icon="up"></span><span data-icon="down"></span> Shelves</span>
+                <span><kbd>Enter</kbd> <span id="tv-action">Play</span></span><span><kbd>Esc</kbd> Back</span></div>
+            </div>
+          </section>
+          <section class="view active" data-page="dashboard">
+            <div class="home-loading" aria-label="Loading library" role="status" id="home-loading"><div></div><div></div><div></div><div></div><div></div></div>
+            <div id="spotlight" hidden class="spotlight" aria-label="Featured videos" role="region"></div>
+            <div id="quick-start" hidden>
+              <div class="welcome-cover">
+                <h2>Start your library</h2>
+                <p>Find videos and subtitles in the library folder on your server. Scanning leaves your files in place.</p>
+                <div class="button-row">
+                  <button class="primary" data-scan><span data-icon="scan"></span>Scan library</button>
+                  <button id="review-new" class="secondary" data-go="new-videos" hidden>Review new videos</button>
+                </div>
+              </div>
+              <div class="first-source panel">
+                <div>
+                  <h3>Add from a link</h3>
+                  <p>Follow a channel or playlist, or save a single video. Turn off automatic downloads to choose titles in New videos.</p>
+                  <button class="text-button" id="welcome-import"><span data-icon="import"></span>Import ytdl-sub subscriptions</button>
+                </div>
+                <form class="quick-add" id="quick-add-form">
+                  <label for="source-url">Video, playlist, or channel URL</label>
+                  <div class="input-row">
+                    <span data-icon="link"></span>
+                    <input id="source-url" name="url" type="url" placeholder="https://…" required maxlength="4096" autocomplete="off" />
+                    <button class="primary" type="submit">Add source</button>
+                  </div>
+                  <label class="check-row"><input id="auto-download" type="checkbox" checked /><span>Automatically download missing videos</span></label>
+                </form>
+              </div>
+              <p class="worker-notice" hidden><span data-icon="clock"></span>Background work is paused. Scans and downloads will wait until the worker starts.</p>
+            </div>
+
+            <div id="home-rails">
+              <section id="continue-rail" class="shelf" hidden></section>
+              <section id="later-rail" class="shelf" hidden></section>
+              <div id="custom-rails"></div>
+              <section id="recent-rail" class="shelf" hidden></section>
+              <section id="episodes-rail" class="shelf" hidden></section>
+              <section id="collection-rail" class="shelf" hidden></section>
+              <section id="favorite-rail" class="shelf" hidden></section>
+            </div>
+            <div id="no-shelves" class="panel empty-state" hidden>
+              <span data-icon="stack"></span><h2>No titles on these shelves yet</h2>
+              <p>Browse your library or choose different shelves for Overview.</p>
+              <div class="button-row"><button class="primary" data-browse-all>Browse library</button><button class="secondary" data-customize>Customize Overview</button></div>
+            </div>
+            <div id="home-activity" hidden>
+            <div class="section-heading library-status-heading">
+              <h2>Library activity</h2>
+              <button class="secondary" data-scan><span data-icon="scan"></span>Scan library</button>
+            </div>
+            <div class="stats-grid" id="stats-grid">
+              <article class="stat-card"><div><span>Available titles</span><strong data-stat="available">—</strong></div><span class="stat-icon violet" data-icon="play"></span></article>
+              <article class="stat-card"><div><span>Subscriptions</span><strong data-stat="sources">—</strong></div><span class="stat-icon blue" data-icon="rss"></span></article>
+              <article class="stat-card"><div><span>Creators</span><strong data-stat="creators">—</strong></div><span class="stat-icon coral" data-icon="users"></span></article>
+              <article class="stat-card"><div><span>Free storage</span><strong data-stat="free">—</strong></div><span class="stat-icon green" data-icon="drive"></span></article>
+            </div>
+
+            <section class="panel section-panel activity-panel">
+              <div class="section-heading"><h3>Queue</h3><button class="text-button" data-go="jobs">View activity <span data-icon="arrow"></span></button></div>
+              <div id="recent-jobs" class="job-list loading-block">Loading activity…</div>
+            </section>
+            </div>
+          </section>
+
+          <section class="view" data-page="my-collections">
+            <div class="page-lead">
+              <div class="search-box"><span data-icon="search"></span><input id="collection-search" type="search" maxlength="200" placeholder="Find a collection" aria-label="Find a collection" /></div>
+              <button class="primary" id="new-collection"><span data-icon="plus"></span>New collection</button>
+            </div>
+            <section id="shelves-section" aria-label="Smart shelves">
+              <div class="section-heading"><h2>Smart shelves</h2><button class="text-button" data-choose-filters>Choose filters <span data-icon="arrow"></span></button></div>
+              <div id="saved-shelves"></div>
+            </section>
+            <h2 class="collections-heading">Shared collections</h2>
+            <div id="collection-grid" class="collection-grid"></div>
+            <div id="collections-empty" class="panel empty-state" hidden>
+              <span data-icon="stack"></span><h3>Group videos into collections</h3>
+              <p>Pick videos in the library and choose Add to collection. Your files stay where they are.</p>
+              <button class="secondary" data-browse-all>Browse library</button>
+            </div>
+          </section>
+
+          <section class="view" data-page="watch-later">
+            <div class="personal-tools">
+              <div class="search-box"><span data-icon="search"></span><input id="later-search" type="search" maxlength="200" placeholder="Search Watch later" aria-label="Search Watch later"></div>
+              <div class="button-row">
+                <button class="primary" data-play-list="later"><span data-icon="play"></span>Play shown</button>
+                <button class="secondary" data-shuffle="later"><span data-icon="shuffle"></span>Shuffle</button>
+              </div>
+            </div>
+            <div class="pagination pagination-top" data-pagination="later"></div>
+            <div id="later-grid" class="video-card-grid"></div>
+            <div id="later-empty" class="empty-state" hidden></div>
+            <div class="pagination" data-pagination="later"></div>
+          </section>
+          <section class="view" data-page="history">
+            <div class="personal-tools">
+              <div class="view-switcher">
+                <button class="view-switch active" data-history="played" aria-pressed="true">Recently played</button>
+                <button class="view-switch" data-history="bookmarks" aria-pressed="false">Bookmarks</button>
+              </div>
+              <div class="search-box"><span data-icon="search"></span><input id="history-search" type="search" maxlength="200" placeholder="Search history" aria-label="Search history"></div>
+            </div>
+            <div class="pagination pagination-top" data-pagination="history"></div>
+            <div id="history-list"></div>
+            <div class="pagination" data-pagination="history"></div>
+          </section>
+          <section class="view" data-page="library">
+            <div class="library-mode-bar panel">
+              <div class="view-switcher" role="tablist" aria-label="Browse library by">
+                <button class="view-switch active" type="button" role="tab" id="library-tab-all" aria-controls="library-videos-view" tabindex="0" aria-selected="true" data-library-mode="all">All media</button>
+                <button class="view-switch" type="button" role="tab" id="library-tab-creators" aria-controls="library-creators-view" tabindex="-1" aria-selected="false" data-library-mode="creators">Creators</button>
+                <button class="view-switch" type="button" role="tab" id="library-tab-series" aria-controls="library-series-view" tabindex="-1" aria-selected="false" data-library-mode="series">Series</button>
+                <button class="view-switch" type="button" role="tab" id="library-tab-albums" aria-controls="library-albums-view" tabindex="-1" aria-selected="false" data-library-mode="albums">Albums</button>
+                <button class="view-switch" type="button" role="tab" id="library-tab-tags" aria-controls="library-tags-view" tabindex="-1" aria-selected="false" data-library-mode="tags">Tags</button>
+              </div>
+              <button class="secondary" id="library-tools-button" aria-label="Library tools" aria-controls="library-tools" aria-expanded="false"><span data-icon="sliders"></span>Library tools</button>
+            </div>
+            <div id="library-context" hidden></div>
+            <div class="toolbar library-toolbar">
+              <div class="search-box"><span data-icon="search"></span><input id="library-search" type="search" maxlength="200" aria-label="Search titles, creators, series, albums or tags" placeholder="Search title, creator, or ID" /></div>
+              <button class="secondary video-filter" id="filter-toggle" aria-controls="more-filters" aria-expanded="false"><span data-icon="filter"></span><span>Filters</span></button>
+              <select class="video-filter" id="library-watch" aria-label="Filter by watch status"><option value="">All watch states</option><option value="unplayed">Unplayed</option><option value="in_progress">In progress</option><option value="watched">Watched</option><option value="history">Played</option></select>
+              <select class="video-filter" id="library-sort" aria-label="Sort videos"><option value="downloaded" selected>Recently added</option><option value="collection" hidden>Collection order</option><option value="played">Last played</option><option value="largest">Largest files</option><option value="saved">Last saved</option><option value="favorited">Last favorited</option><option value="newest">Upload date: newest</option><option value="oldest">Upload date: oldest</option><option value="shortest">Shortest first</option><option value="longest">Longest first</option><option value="creator">Creator</option><option value="title">Title</option></select>
+            </div>
+            <div class="toolbar panel" id="more-filters" hidden>
+              <button class="secondary video-filter filter-toggle" id="filter-favorite" aria-pressed="false"><span data-icon="star"></span>Favorites</button>
+              <button class="secondary video-filter filter-toggle" id="filter-later" aria-pressed="false"><span data-icon="later"></span>Watch later</button>
+              <button class="secondary video-filter library-availability-toggle" id="library-include-not-downloaded" type="button" aria-pressed="false"><span data-icon="plus"></span>Include not downloaded</button>
+              <select class="video-filter" id="library-status" aria-label="Filter by status" hidden><option value="">All active states</option><option value="available">Available</option><option value="discovered">Discovered</option><option value="queued">Queued</option><option value="downloading">Downloading</option><option value="failed">Failed</option><option value="ignored">Deleted / ignored</option></select>
+              <select class="video-filter" id="library-creator" aria-label="Filter by creator"><option value="">All creators</option></select>
+              <select class="video-filter" id="library-curation" aria-label="Filter by library details">
+                <option value="">All library details</option><option value="unfiled">Not in a collection</option>
+                <option value="untagged">No tags</option><option value="missing_cover">No local cover</option>
+                <option value="missing_length">Unknown length</option><option value="missing_summary">No summary</option>
+              </select>
+              <select class="video-filter" id="library-format" aria-label="Filter by file format">
+                <option value="">All file formats</option><option value="audio">Audio formats</option><option value="video">Video formats</option>
+                <optgroup label="Audio files">
+                  <option value="aac">AAC</option><option value="flac">FLAC</option><option value="m4a">M4A</option>
+                  <option value="mp3">MP3</option><option value="ogg">OGG</option><option value="opus">Opus</option><option value="wav">WAV</option>
+                </optgroup>
+                <optgroup label="Video files">
+                  <option value="3gp">3GP</option><option value="avi">AVI</option><option value="m4v">M4V</option>
+                  <option value="mkv">MKV</option><option value="mov">MOV</option><option value="mp4">MP4</option>
+                  <option value="ts">TS</option><option value="webm">WebM</option><option value="wmv">WMV</option>
+                </optgroup>
+              </select>
+              <input class="video-filter" type="search" id="library-tag" list="tag-options" maxlength="100" placeholder="Filter by tag" aria-label="Filter by tag" />
+              <datalist id="tag-options"></datalist>
+              <select class="video-filter" id="library-duration" aria-label="Filter by duration"><option value="">Any length</option><optgroup label="Shorter than"><option value="max:30">Under 30 seconds</option><option value="max:60">Under 1 minute</option><option value="max:300">Under 5 minutes</option></optgroup><optgroup label="Longer than"><option value="min:30">Over 30 seconds</option><option value="min:60">Over 1 minute</option><option value="min:300">Over 5 minutes</option><option value="min:600">Over 10 minutes</option><option value="min:1800">Over 30 minutes</option><option value="min:3600">Over 1 hour</option></optgroup></select>
+            </div>
+            <div id="shelf-hint" hidden>
+              <span id="shelf-description"></span>
+              <div class="button-row">
+                <button class="text-button" id="end-shelf-edit" hidden>Cancel edit</button>
+                <button class="text-button" id="save-shelf"><span data-icon="pin"></span><span id="save-shelf-label">Save smart shelf</span></button>
+              </div>
+            </div>
+            <div class="panel library-tools" id="library-tools" hidden>
+              <div class="tools-title"><h2>Library overview</h2><span class="muted">All local media</span></div>
+              <section id="library-report" aria-label="Library report"></section>
+              <details id="file-review">
+                <summary><strong>File check</strong><span id="review-summary">Missing files and duplicate copies</span></summary>
+                <div class="review-intro">
+                  <div>
+                    <p>Check for missing files, empty files and changes in size. Compare the contents of same-size files to find identical copies.</p>
+                    <p>This reads from storage and may take a while. Your files stay in place.</p>
+                  </div>
+                  <button type="button" class="secondary" id="review-start" disabled>Check files</button>
+                </div>
+                <progress id="review-progress" hidden max="1" value="0" aria-label="File check progress"></progress>
+                <p id="review-status" role="status"></p>
+                <div id="review-results" hidden>
+                  <div class="button-row" role="group" aria-label="File check results">
+                    <button class="secondary" id="review-issues" aria-pressed="true">Needs attention</button>
+                    <button class="secondary" id="review-matches" aria-pressed="false">Identical files</button>
+                  </div>
+                  <p id="review-guidance"></p>
+                  <div id="review-list"></div>
+                  <div class="review-pages" hidden>
+                    <button type="button" class="secondary" id="review-prev">Previous</button>
+                    <span id="review-range"></span>
+                    <button type="button" class="secondary" id="review-next">Next</button>
+                  </div>
+                </div>
+              </details>
+              <h3>Maintenance</h3>
+              <div class="button-row"><button class="secondary" data-scan><span data-icon="scan"></span>Scan library</button><button class="secondary" id="generate-thumbnails-button">Generate missing thumbnails</button><button class="secondary" id="repair-library-button">Repair missing info</button><label class="inline-field">Shorter than <input id="cleanup-threshold" type="number" min="1" max="3600" value="30" /> sec</label><button class="danger-button" id="cleanup-preview-button">Review cleanup</button></div>
+            </div>
+            <section class="panel table-panel library-subview" id="library-videos-view" role="tabpanel" aria-labelledby="library-tab-all">
+              <div class="section-heading padded"><div><h2 id="library-list-title">In your library</h2><span class="muted" id="library-result-count"></span></div><div class="library-heading-actions"><button class="filter-chip" id="library-tag-filter" type="button" hidden></button><button class="text-button" id="clear-filters" hidden>Clear filters</button><button class="mini-action" id="play-shown" hidden><span data-icon="play"></span> Play shown</button><button class="mini-action" data-shuffle="videos" aria-label="Shuffle shown videos" title="Shuffle shown videos" hidden><span data-icon="shuffle"></span></button><button class="mini-action" id="select-visible-button" type="button">Select shown</button><div class="video-layout-switcher" role="group" aria-label="Video display"><button class="video-layout-button" type="button" data-video-layout="list" aria-pressed="false" title="Compact list"><span data-icon="list"></span><span>Compact</span></button><button class="video-layout-button active" type="button" data-video-layout="grid" aria-pressed="true" title="Large thumbnails"><span data-icon="grid"></span><span>Large</span></button></div></div></div>
+              <div class="pagination pagination-top" id="library-pagination-top" data-pagination="library"></div>
+              <div class="bulk-actions" id="bulk-actions" role="group" aria-label="Selection actions" hidden>
+                <strong aria-live="polite"><span id="selected-count">0</span> selected<small id="selection-duration"></small></strong>
+                <button class="mini-action" id="bulk-play" aria-label="Play selected" title="Play selected in library order"><span data-icon="play"></span><span>Play</span></button>
+                <button class="mini-action" id="bulk-later" aria-label="Watch later" title="Watch later"><span data-icon="later"></span><span>Watch later</span></button>
+                <button class="mini-action" id="bulk-tags" aria-label="Edit tags" title="Edit tags"><span data-icon="tag"></span><span>Edit tags</span></button>
+                <button class="mini-action" id="bulk-collect" aria-label="Add to collection" title="Add to collection"><span data-icon="stack"></span><span>Add to collection</span></button>
+                <button class="mini-action" id="bulk-uncollect" aria-label="Remove from collection" title="Remove from collection" hidden><span data-icon="unstack"></span><span>Remove from collection</span></button>
+                <details id="selection-more" class="row-menu">
+                  <summary aria-label="More selection actions" title="More selection actions">•••</summary>
+                  <div>
+                    <button id="bulk-enqueue">Add to queue</button>
+                    <button data-apply-selection="watched">Mark watched</button>
+                    <button data-apply-selection="unplayed">Mark unplayed</button>
+                    <button data-apply-selection="favorite">Add to favorites</button>
+                    <button data-apply-selection="unfavorite">Remove from favorites</button>
+                    <button id="bulk-thumbnail-button">Regenerate thumbnails</button>
+                    <button id="bulk-duration-button">Refresh lengths</button>
+                    <button class="danger" id="bulk-delete-button">Delete files…</button>
+                  </div>
+                </details>
+                <button class="icon-button" id="clear-selection-button" title="Clear selection" aria-label="Clear selection"><span data-icon="close"></span></button>
+              </div>
+              <div class="library-table-wrap"><table class="library-table"><thead><tr><th class="select-cell"><input id="select-visible" type="checkbox" aria-label="Select all visible available titles" /></th><th>Media</th><th>Creator</th><th>Length</th><th>Status</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="library-table-body"></tbody></table></div>
+              <div class="video-card-grid library-card-grid" id="library-card-grid" hidden></div>
+              <div id="library-empty" class="empty-state" hidden><span data-icon="library"></span><h3>No matching media</h3><p id="empty-library-copy"></p><button class="secondary" id="empty-library-browse" data-browse-all>Browse all videos</button></div>
+              <div class="pagination" id="library-pagination" data-pagination="library"></div>
+            </section>
+            <section class="library-subview" id="library-creators-view" role="tabpanel" aria-labelledby="library-tab-creators" hidden>
+              <div class="pagination pagination-top panel" id="creators-pagination-top" data-pagination="creators"></div>
+              <div id="library-creator-groups"></div>
+              <div id="library-creators-empty" class="panel empty-state" hidden><span data-icon="users"></span><h2>No matching creators</h2><p>Try a different search or add a source.</p></div>
+              <div class="pagination panel" id="creators-pagination" data-pagination="creators"></div>
+            </section>
+            <section class="library-subview" id="library-series-view" role="tabpanel" aria-labelledby="library-tab-series" hidden>
+              <div id="series-content"></div>
+              <div class="pagination panel" data-pagination="series"></div>
+            </section>
+            <section class="library-subview" id="library-albums-view" role="tabpanel" aria-labelledby="library-tab-albums" hidden>
+              <div id="album-content"></div>
+              <div class="pagination panel" data-pagination="albums"></div>
+            </section>
+            <section class="library-subview" id="library-tags-view" role="tabpanel" aria-labelledby="library-tab-tags" hidden>
+              <section class="panel tag-panel">
+                <div class="section-heading padded"><div><p class="eyebrow">Library &amp; source tags</p><h2>Browse by tag</h2></div><span class="muted" id="library-tag-count"></span></div>
+                <div class="pagination pagination-top" id="tags-pagination-top" data-pagination="tags"></div>
+                <div class="tag-grid" id="library-tag-grid"></div>
+                <div id="library-tags-empty" class="empty-state" hidden><span data-icon="sliders"></span><h3>No tags found</h3><p>Add tags in a video’s details or select several videos and choose Edit tags.</p></div>
+                <div class="pagination" id="tags-pagination" data-pagination="tags"></div>
+              </section>
+            </section>
+          </section>
+
+          <section class="view" data-page="favorites">
+            <div class="personal-tools">
+              <div class="search-box"><span data-icon="search"></span><input id="favorites-search" type="search" maxlength="200" placeholder="Search favorites" aria-label="Search favorites" /></div>
+              <div class="button-row" id="favorites-play">
+                <button class="primary" data-play-list="favorites"><span data-icon="play"></span>Play shown</button>
+                <button class="secondary" data-shuffle="favorites"><span data-icon="shuffle"></span>Shuffle</button>
+              </div>
+            </div>
+            <section class="panel inbox-panel">
+              <div class="section-heading padded"><div><p class="eyebrow">Shared library</p><h2>Favorite titles</h2></div><span class="muted" id="favorites-result-count"></span></div>
+              <div class="pagination pagination-top" id="favorites-pagination-top" data-pagination="favorites"></div>
+              <div class="video-card-grid inbox-video-grid" id="favorites-grid"></div>
+              <div id="favorites-empty" class="empty-state" hidden><span data-icon="star"></span><h3>No favorites yet</h3><p>Select the star on any video to add it here.</p></div>
+              <div class="pagination" id="favorites-pagination" data-pagination="favorites"></div>
+            </section>
+          </section>
+
+          <section class="view" data-page="new-videos">
+            <div class="page-lead">
+              <div><p>Choose videos from your subscriptions. Finished downloads move to Library.</p></div>
+              <button class="primary" id="check-all-sources-button"><span data-icon="refresh"></span>Check all sources</button>
+            </div>
+            <div class="panel toolbar" aria-label="Filter new videos">
+              <div class="search-box"><span data-icon="search"></span><input id="new-videos-search" type="search" aria-label="Search new videos" maxlength="200" placeholder="Search title, creator, or video ID" /></div>
+              <select id="new-videos-status" aria-label="Filter new videos by status"><option value="">All pending states</option><option value="discovered">Discovered</option><option value="queued">Queued</option><option value="downloading">Downloading</option><option value="failed">Failed</option></select>
+              <select id="new-videos-creator" aria-label="Filter new videos by creator"><option value="">All creators</option></select>
+              <select id="new-videos-duration" aria-label="Filter new videos by duration"><option value="">Any length</option><optgroup label="Shorter than"><option value="max:30">Under 30 seconds</option><option value="max:60">Under 1 minute</option><option value="max:300">Under 5 minutes</option></optgroup><optgroup label="Longer than"><option value="min:30">Over 30 seconds</option><option value="min:60">Over 1 minute</option><option value="min:300">Over 5 minutes</option><option value="min:600">Over 10 minutes</option><option value="min:1800">Over 30 minutes</option><option value="min:3600">Over 1 hour</option></optgroup></select>
+              <select id="new-videos-sort" aria-label="Sort new videos"><option value="newest" selected>Upload date: newest</option><option value="oldest">Upload date: oldest</option><option value="shortest">Shortest first</option><option value="longest">Longest first</option><option value="creator">Creator</option><option value="title">Title</option></select>
+            </div>
+            <section class="panel inbox-panel">
+              <div class="section-heading padded">
+                <div><h2>Subscription inbox</h2><span class="muted" id="new-videos-result-count"></span></div>
+                <div class="button-row">
+                  <button class="text-button" id="reset-inbox" hidden>Clear filters</button>
+                  <button class="mini-action" id="select-inbox" hidden>Select shown</button>
+                </div>
+              </div>
+              <div id="inbox-actions" hidden>
+                <strong id="inbox-count" aria-live="polite"></strong>
+                <button class="primary" id="download-selected"><span data-icon="import"></span>Download selected</button>
+                <button class="text-button" id="clear-inbox">Clear</button>
+              </div>
+              <div class="pagination pagination-top" id="new-videos-pagination-top" data-pagination="newVideos"></div>
+              <div class="video-card-grid inbox-video-grid" id="new-videos-grid"></div>
+              <div id="new-videos-empty" class="empty-state" hidden><span data-icon="clock"></span><h3 id="new-videos-empty-title">You are all caught up</h3><p id="new-videos-empty-copy">Check your sources now, or wait for the next scheduled refresh.</p>
+              <button class="secondary" data-go="sources">Manage sources</button></div>
+              <div class="pagination" id="new-videos-pagination" data-pagination="newVideos"></div>
+            </section>
+          </section>
+
+          <section class="view" data-page="sources">
+            <h2 class="sr-only">Subscriptions</h2>
+            <div class="personal-tools source-tools">
+              <div class="search-box"><span data-icon="search"></span><input id="source-search" type="search" maxlength="200" placeholder="Search channels, playlists or URLs" aria-label="Search sources" /></div>
+              <select id="source-filter" aria-label="Filter sources">
+                <option value="">All sources</option><option value="auto">Auto download</option>
+                <option value="manual">Manual download</option><option value="paused">Paused</option>
+                <option value="error">Needs attention</option>
+              </select>
+              <button class="secondary" id="source-sync-all"><span data-icon="refresh"></span>Check all</button>
+            </div>
+            <div class="pagination pagination-top panel" id="sources-pagination-top" data-pagination="sources"></div>
+            <div id="sources-grid" class="sources-grid"></div>
+            <div id="sources-empty" class="panel empty-state" hidden><span data-icon="rss"></span><h3>No sources yet</h3><p>Add a video, playlist, or channel URL to begin.</p><button class="primary" id="empty-add-button">Add your first source</button><button class="secondary" id="clear-source-filters" hidden>Clear filters</button></div>
+            <div class="pagination panel" id="sources-pagination" data-pagination="sources"></div>
+          </section>
+
+          <div id="plugin-views"></div>
+
+          <section class="view" data-page="notifications">
+            <div class="page-lead">
+              <div><p>Channels appear here when Dwnshelf cannot reach them. A successful retry clears the notification automatically.</p></div>
+              <button class="secondary" id="retry-inaccessible-button"><span data-icon="refresh"></span>Retry inaccessible</button>
+            </div>
+            <section class="panel inbox-panel">
+              <div class="section-heading padded"><div><p class="eyebrow">Needs attention</p><h2>Inaccessible channels</h2></div><span class="muted" id="notifications-result-count"></span></div>
+              <div class="pagination pagination-top" id="notifications-pagination-top" data-pagination="notifications"></div>
+              <div class="notification-list" id="notifications-list"></div>
+              <div id="notifications-empty" class="empty-state" hidden><span data-icon="bell"></span><h3>No source problems</h3><p>Every watched channel is currently accessible.</p></div>
+              <div class="pagination" id="notifications-pagination" data-pagination="notifications"></div>
+            </section>
+          </section>
+
+          <section class="view" data-page="jobs">
+            <section id="copy-activity" class="panel" hidden>
+              <div><h2>Preparing a browser copy</h2><p></p></div>
+              <progress max="1" value="0" aria-label="Browser copy progress"></progress>
+              <button type="button" class="secondary" data-stop-copy>Cancel copy</button>
+            </section>
+            <section class="panel table-panel download-activity-panel">
+              <div class="section-heading padded"><div><p class="eyebrow">Video transfers by creator</p><h2>Download activity</h2></div><span class="live-badge" id="activity-live-badge"><i></i><span>Live</span></span></div>
+              <div class="download-activity-summary" id="download-activity-summary">Loading video download status…</div>
+              <div class="personal-tools transfer-tools">
+                <div class="search-box"><span data-icon="search"></span><input id="transfer-search" type="search" maxlength="200" placeholder="Find a video or creator" aria-label="Search downloads"></div>
+                <select id="transfer-status" aria-label="Filter downloads">
+                  <option value="">All downloads</option><option value="active">In progress or waiting</option>
+                  <option value="completed">Completed</option><option value="failed">Failed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div class="pagination pagination-top" data-pagination="transfers"></div>
+              <div id="download-creator-groups" class="download-creator-groups"></div>
+              <div class="pagination" data-pagination="transfers"></div>
+              <div id="download-activity-empty" class="empty-state" hidden><span data-icon="play"></span><h3>No video downloads yet</h3><p>Queued, downloading, completed, and failed videos will appear here under their creator.</p></div>
+            </section>
+            <section class="panel table-panel other-activity-panel">
+              <div class="section-heading padded"><div><p class="eyebrow">Sources and maintenance</p><h2>Other queue work</h2></div><span class="muted">Active work first</span></div>
+              <div class="pagination pagination-top" id="jobs-pagination-top" data-pagination="jobs"></div>
+              <div id="jobs-list" class="full-job-list"></div>
+              <div id="jobs-empty" class="empty-state" hidden><span data-icon="activity"></span><h3>No other activity yet</h3><p>Source discovery, scans, repairs, and cleanup will appear here.</p></div>
+              <div class="pagination" id="jobs-pagination" data-pagination="jobs"></div>
+            </section>
+          </section>
+
+          <section class="view" data-page="settings">
+            <div class="settings-grid">
+              <section class="panel settings-card appearance-card">
+                <div class="settings-heading"><span class="stat-icon blue" data-icon="theme"></span><div><h2>Appearance</h2><p>Choose how this browser displays the library.</p></div></div>
+                <label>Color theme<select id="theme-select"><option value="system">Follow this device</option><option value="midnight">Midnight</option><option value="daylight">Daylight</option></select></label>
+                <div class="theme-preview" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
+                <p class="muted">The site owner controls the name, logo, and accent color. Your theme choice stays in this browser.</p>
+              </section>
+              <form class="panel settings-card" id="settings-form">
+                <div class="settings-heading"><span class="stat-icon violet" data-icon="sliders"></span><div><h2>Download preferences</h2><p>Applied to future downloads.</p></div></div>
+                <label>yt-dlp format selector<input name="download_format" id="download-format" value="bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best" /></label>
+                <label class="toggle-row"><div><strong>Download subtitles</strong><span>Write and embed all available subtitles.</span></div><input class="toggle" name="write_subtitles" id="write-subtitles" type="checkbox" /></label>
+                <label>Refresh sources every (hours)<input name="sync_interval_hours" id="sync-interval" type="number" min="0" max="720" step="0.5" value="6" /><span class="muted">Use 0 to disable scheduled refreshes.</span></label>
+                <button class="primary align-start" type="submit">Save preferences</button>
+              </form>
+
+              <section class="panel settings-card cache-card">
+                <div class="settings-heading"><span class="stat-icon green" data-icon="drive"></span><div><h2>Derived caches</h2><p>Fast local copies keep library browsing off slower media storage.</p></div></div>
+                <div id="cache-status" class="cache-status"><div class="cache-status-row"><div><strong>Cache usage</strong><span>Measuring cache…</span></div></div></div>
+                <div class="cache-actions"><span class="muted" id="cache-maintained-at">Automatic cache maintenance is starting.</span><button class="secondary" id="trim-cache-button" type="button">Trim now</button></div>
+                <div id="copy-cache" hidden>
+                  <div class="cache-status-row"><div><strong>Browser copies</strong><span id="copy-summary"></span></div>
+                    <div class="cache-meter" aria-hidden="true"><i></i></div>
+                  </div>
+                  <div class="cache-actions">
+                    <span class="muted">MP4 versions for playback. Originals stay in your library.</span>
+                    <button class="secondary" type="button" id="clear-copies">Clear copies</button>
+                  </div>
+                </div>
+              </section>
+
+              <section class="panel settings-card" id="device-playback">
+                <div class="settings-heading"><span class="stat-icon blue" data-icon="play"></span><div><h2>Playback on this device</h2><p>These preferences stay in this browser.</p></div></div>
+                <label>Playback speed<select id="device-speed"></select></label>
+                <label class="toggle-row"><span><strong>Show subtitles</strong><span>Use your last selected language when a matching subtitle file is available.</span></span><input class="toggle" type="checkbox" id="device-captions"></label>
+                <label class="toggle-row" id="device-controls-row" hidden><span><strong>Share now playing details</strong><span>Show the title, artist and artwork in system media controls, including on the lock screen.</span></span><input class="toggle" type="checkbox" id="device-controls"></label>
+                <p class="muted" id="device-message">Changes to speed and subtitles in the player also apply here.</p>
+              </section>
+
+              <section class="panel settings-card import-card">
+                <div class="settings-heading"><span class="stat-icon coral" data-icon="import"></span><div><h2>Import ytdl-sub</h2><p>Preview a subscriptions YAML before adding anything.</p></div></div>
+                <label>subscriptions.yaml<textarea id="import-yaml" rows="9" placeholder="Paste the contents of your ytdl-sub subscriptions YAML…"></textarea></label>
+                <label class="check-row"><input id="import-auto-download" type="checkbox" /><span>Queue missing videos after import</span></label>
+                <div class="button-row"><button class="secondary" id="preview-import-button">Preview import</button><button class="primary" id="run-import-button" disabled>Import sources</button></div>
+                <div id="import-preview" class="import-preview" hidden></div>
+              </section>
+            </div>
+          </section>
+        </div>
+        <nav class="phone-tabs" aria-label="Quick navigation">
+          <button data-go="dashboard"><span data-icon="home"></span>Home</button>
+          <button data-go="library"><span data-icon="library"></span>Library</button>
+          <button data-go="my-collections"><span data-icon="stack"></span>Collections</button>
+          <button data-go="watch-later"><span data-icon="later"></span>Later</button>
+          <button data-go="jobs"><span data-icon="activity"></span>Activity</button>
+        </nav>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="add-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button class="icon-button modal-close" id="modal-close" aria-label="Close"><span data-icon="close"></span></button>
+        <span class="modal-icon" data-icon="plus"></span>
+        <p class="eyebrow">New source</p><h2 id="modal-title">Add to your library</h2><p>Paste a video, playlist, or channel link. Turn off automatic downloads to review titles in New videos first.</p>
+        <form id="modal-add-form">
+          <label>Media URL<input id="modal-source-url" type="url" required maxlength="4096" autocomplete="off" placeholder="https://…" /></label>
+          <label class="check-row"><input id="modal-auto-download" type="checkbox" checked /><span>Automatically download missing videos</span></label>
+          <p class="worker-notice" hidden><span data-icon="clock"></span>Background work is paused. This source will wait in the queue.</p>
+          <button class="primary full" type="submit">Inspect and add source</button>
+        </form>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="creator-merge-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="creator-merge-title">
+        <button class="icon-button modal-close" id="creator-merge-close" aria-label="Close creator merge"><span data-icon="close"></span></button>
+        <span class="modal-icon" data-icon="link"></span>
+        <p class="eyebrow">Linked identity</p>
+        <h2 id="creator-merge-title">Merge creator</h2>
+        <p>Sources, videos, channel IDs, and platform accounts will belong to the creator you keep. Existing media files and folders will not be moved.</p>
+        <form id="creator-merge-form">
+          <div class="merge-source" id="creator-merge-source"></div>
+          <label>Keep this creator<select id="creator-merge-target" required></select></label>
+          <p class="merge-summary" id="creator-merge-summary"></p>
+          <button class="primary full" id="creator-merge-submit" type="submit">Merge creators</button>
+        </form>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="search-modal" hidden>
+      <section class="modal search-modal" role="dialog" aria-modal="true" aria-labelledby="search-title">
+        <button class="icon-button modal-close" id="search-close" aria-label="Close search"><span data-icon="close"></span></button>
+        <h2 id="search-title">Search library</h2>
+        <form id="global-search-form">
+          <div class="search-box"><span data-icon="search"></span><input id="global-search" type="search" maxlength="200" aria-label="Search library" placeholder="Videos, creators, collections, tags, bookmarks…" autocomplete="off" /></div>
+          <div id="search-results" aria-live="polite"></div>
+          <button class="secondary" type="submit">See all matching titles <span data-icon="arrow"></span></button>
+        </form>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="details-modal" hidden>
+      <section class="modal details-modal" role="dialog" aria-modal="true" aria-labelledby="detail-heading">
+        <button class="icon-button modal-close" id="details-close" aria-label="Close details"><span data-icon="close"></span></button>
+        <div id="details-content"></div>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="player-modal" hidden>
+      <section class="modal player-modal" role="dialog" aria-modal="true" aria-labelledby="player-title">
+        <button class="icon-button modal-close" id="player-close" aria-label="Close player"><span data-icon="close"></span></button>
+        <div id="tv-playing" hidden></div>
+        <div class="watch-layout">
+        <div class="watch-main">
+        <div class="video-frame">
+          <div id="audio-art" hidden aria-hidden="true">
+            <img class="audio-wash" alt="">
+            <div class="audio-sleeve"><img alt=""></div>
+            <div class="audio-copy">
+              <small><span class="level-bars"><i></i><i></i><i></i><i></i><i></i></span><span id="audio-codec"></span></small>
+              <strong id="audio-title"></strong>
+              <span id="audio-artist"></span>
+            </div>
+          </div>
+          <video id="video-player" controls playsinline preload="metadata"></video>
+        </div>
+        <div class="watch-bar">
+          <button class="secondary" id="bookmark-now" aria-label="Bookmark this moment" title="Bookmark this moment (B)"><span data-icon="bookmark"></span><span>Bookmark</span></button>
+          <select id="playback-speed" aria-label="Playback speed">
+            <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+          </select>
+          <button class="icon-button" id="watch-cover" aria-label="Choose cover from current frame" title="Choose cover from current frame" disabled><span data-icon="photo"></span></button>
+          <button class="icon-button" id="watch-link" aria-label="Copy link at current time" title="Copy link at current time"><span data-icon="link"></span></button>
+          <button class="icon-button" id="watch-pip" aria-label="Picture in picture" title="Picture in picture" hidden><span data-icon="pip"></span></button>
+          <button class="icon-button" id="watch-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><span data-icon="keys"></span></button>
+          <button class="icon-button" id="minimize-player" title="Mini player (I)" aria-label="Minimize player"><span data-icon="mini"></span></button>
+          <button class="secondary" id="watch-panel-toggle" aria-expanded="true" aria-controls="watch-side" aria-label="Show or hide player panel"><span data-icon="panel"></span><span>Panel</span></button>
+        </div>
+        <section id="media-panel" aria-label="Media info" hidden>
+          <div class="media-header"><strong id="media-label">Original file</strong>
+            <button type="button" class="icon-button" id="hide-media-info" aria-label="Close media info"><span data-icon="close"></span></button>
+          </div>
+          <div id="media-tracks"></div>
+          <p id="player-error" role="alert" hidden></p>
+          <p id="media-message" role="status"></p>
+          <progress id="media-progress" max="1" value="0" aria-label="Browser copy progress" hidden></progress>
+          <div class="button-row">
+            <button class="primary" type="button" id="prepare-copy" hidden>Prepare MP4</button>
+            <button class="primary" type="button" id="switch-copy" hidden>Play MP4</button>
+            <button class="secondary" type="button" id="stop-copy" hidden>Cancel copy</button>
+            <a class="secondary" id="save-original" download>Save original file</a>
+          </div>
+        </section>
+        <button class="eyebrow creator-link" id="player-creator" type="button">Creator</button>
+        <h2 id="player-title">Video</h2>
+        <div class="player-meta"><span id="player-duration">Unknown length</span>
+          <button type="button" id="media-info" aria-expanded="false" aria-controls="media-panel">Media info</button>
+          <a id="player-origin" href="#" target="_blank" rel="noopener noreferrer">Open original ↗</a></div>
+        <div class="player-actions">
+          <button class="secondary favorite-action labeled" id="player-favorite-button" type="button"><span data-icon="star"></span><span>Favorite</span></button>
+          <span id="player-later"></span>
+          <button class="secondary" id="player-collect"><span data-icon="stack"></span>Collections</button>
+          <button class="secondary" id="player-watched"></button>
+          <button class="secondary" id="player-restart"><span data-icon="refresh"></span>Start over</button>
+          <details class="file-actions">
+            <summary>Manage file</summary>
+            <div class="button-row"><button class="secondary" id="player-edit-title">Edit title</button><button class="secondary" id="player-thumbnail-button">Regenerate thumbnail</button><button class="secondary" id="player-duration-button">Refresh length</button><button class="danger-button" id="player-delete-button">Delete video files</button></div>
+          </details>
+        </div>
+        </div>
+        <aside id="watch-side" aria-label="Playback panel">
+          <div class="watch-tabs">
+            <button data-panel="chapters" aria-pressed="true">Chapters</button>
+            <button data-panel="bookmarks" aria-pressed="false">Bookmarks</button>
+            <button data-panel="captions" aria-pressed="false" aria-label="Subtitles and transcript" title="Subtitles and transcript" hidden><span data-icon="cc"></span></button>
+          </div>
+          <div class="watch-pane" id="pane-chapters"></div>
+          <div class="watch-pane" id="pane-bookmarks" hidden></div>
+          <div class="watch-pane" id="pane-captions" hidden>
+            <select id="track-select" aria-label="Subtitle language"></select>
+            <label class="check-row"><input id="show-subtitles" type="checkbox">Show subtitles</label>
+            <div class="search-box"><span data-icon="search"></span><input type="search" id="find-cue" placeholder="Search transcript" aria-label="Search transcript" /></div>
+            <div id="transcript"></div>
+          </div>
+        <div class="player-next" id="player-next" hidden>
+          <div class="next-line"><button id="next-video"></button>
+            <button type="button" class="icon-button" data-queue-drop="1" title="Remove next video" aria-label="Remove next video from queue"><span data-icon="close"></span></button>
+          </div>
+          <div class="next-actions">
+            <label class="check-row"><input type="checkbox" id="autoplay" />Autoplay next</label>
+            <button type="button" class="text-button" id="save-queue">Save queue</button>
+          </div>
+        </div>
+        <div id="player-queue"></div>
+        <section id="watch-related" hidden></section>
+        </aside>
+        </div>
+        <div id="mini-controls">
+          <button id="mini-expand" title="Expand player (I)">
+            <span data-icon="expand"></span>
+            <span><span class="sr-only">Expand player</span><strong id="mini-title"></strong> <small id="mini-caption"></small></span>
+          </button>
+          <button id="mini-toggle" class="icon-button" aria-label="Play or pause"></button>
+          <button id="mini-next" class="icon-button" title="Next video" aria-label="Next video"><span data-icon="next"></span></button>
+          <button id="mini-close" class="icon-button" title="Close mini player" aria-label="Close mini player"><span data-icon="close"></span></button>
+          <progress id="mini-progress" aria-label="Playback position" value="0" max="1"></progress>
+        </div>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="title-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title-heading">
+        <button class="icon-button modal-close" id="title-close" aria-label="Close title editor"><span data-icon="close"></span></button>
+        <h2 id="edit-title-heading">Edit title</h2>
+        <p>This changes the title for everyone in the library. Your filename and source metadata stay the same.</p>
+        <form id="title-form">
+          <label>Library title<input type="text" id="display-title" maxlength="300" required /></label>
+          <div class="button-row">
+            <button type="submit" class="primary">Save title</button>
+            <button type="button" class="secondary" id="restore-title">Use original title</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="collection-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="collection-title">
+        <button class="icon-button modal-close" id="collection-close" aria-label="Close collection editor"><span data-icon="close"></span></button>
+        <span class="modal-icon" data-icon="stack"></span>
+        <h2 id="collection-title">New collection</h2>
+        <p id="collection-hint"></p>
+        <div id="collection-choices"></div>
+        <form id="collection-form">
+          <label><span id="collection-label">Collection name</span><input type="text" id="collection-name" required maxlength="100" placeholder="Weekend favorites" /></label>
+          <label id="collection-description-label">Description <span class="muted">(optional)</span><textarea rows="3" maxlength="500" id="collection-description" placeholder="What brings these videos together?"></textarea></label>
+          <button class="primary" type="submit" id="collection-save">Create collection</button>
+        </form>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="catalog-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="catalog-heading">
+        <button class="icon-button modal-close" id="catalog-close" aria-label="Close editor"><span data-icon="close"></span></button>
+        <h2 id="catalog-heading"></h2>
+        <p id="catalog-copy"></p>
+        <form id="catalog-form"></form>
+      </section>
+    </div>
+    <div class="modal-backdrop" id="confirm-modal" hidden>
+      <section class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+        <button class="icon-button modal-close" id="confirm-close" aria-label="Cancel"><span data-icon="close"></span></button>
+        <span class="modal-icon warning" data-icon="sliders"></span>
+        <p class="eyebrow">Please review</p><h2 id="confirm-title">Confirm action</h2><p id="confirm-message" aria-live="polite"></p>
+        <div id="confirm-samples" class="confirm-samples" role="region" aria-label="Titles in this selection" hidden></div>
+        <div class="button-row confirm-buttons"><button class="secondary" id="confirm-cancel">Cancel</button><button class="danger-button" id="confirm-accept">Confirm</button></div>
+      </section>
+    </div>
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+    <datalist id="page-size-options"><option value="12"></option><option value="25"></option><option value="30"></option><option value="50"></option><option value="100"></option><option value="200"></option><option value="500"></option></datalist>
+    <!-- DWNSHELF_PLUGIN_DATA -->
+    <script src="/static/library.js" defer></script>
+    <script src="/static/catalog.js" defer></script>
+    <script src="/static/watch.js" defer></script>
+    <script src="/static/playback.js" defer></script>
+    <script src="/static/file-review.js" defer></script>
+    <script src="/static/groups.js" defer></script>
+    <script src="/static/series.js" defer></script>
+    <script src="/static/inbox.js" defer></script>
+    <script src="/static/tv.js" defer></script>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

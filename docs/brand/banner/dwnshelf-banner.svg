@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2400" height="800" viewBox="0 0 2400 800" role="img" aria-labelledby="title description">
+  <title id="title">Dwnshelf</title>
+  <desc id="description">Your library, on your terms. Blue glass ribbons float above a stack of shelves.</desc>
+  <defs>
+    <linearGradient id="fade">
+      <stop offset="0" stop-color="#080C14"/>
+      <stop offset=".52" stop-color="#080C14"/>
+      <stop offset=".8" stop-color="#080C14" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#799BFF"/>
+      <stop offset="1" stop-color="#4B64ED"/>
+    </linearGradient>
+  </defs>
+  <rect width="2400" height="800" fill="#080C14"/>
+  <image x="800" width="1600" height="800" xlink:href="dwnshelf-banner-art.png"/>
+  <rect width="1920" height="800" fill="url(#fade)"/>
+  <g font-family="Inter, system-ui, sans-serif">
+    <g transform="translate(152 266) scale(2.4)">
+      <rect width="72" height="72" rx="18" fill="url(#accent)"/>
+      <g fill="none" stroke="#fff" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M21.4 18h13.5c11.8 0 20.2 7.2 20.2 18S46.7 54 34.9 54H21.4V18Z"/>
+        <path d="M36 23.6v19.1m-7.9-7.9 7.9 7.9 7.9-7.9"/>
+      </g>
+    </g>
+    <text x="370" y="414" fill="#F6F8FF" font-size="179" font-weight="710" letter-spacing="-3">Dwnshelf</text>
+    <text x="154" y="556" fill="#C5D3F9" font-size="70" font-weight="480" letter-spacing="-0.6">Your library, on your terms.</text>
+  </g>
+</svg>

@@ -1,0 +1,167 @@
+version: "3"
+
+silent: true
+
+vars:
+  PYTHON: .venv/bin/python
+  PIP: .venv/bin/pip
+  NAS_HOST: '{{default "storage.example.invalid" .NAS_HOST}}'
+  NAS_USER: '{{default "root" .NAS_USER}}'
+  NAS_SSH_KEY: '{{default "/path/to/ssh/key" .NAS_SSH_KEY}}'
+  NAS_CONTAINER: '{{default "dwnshelf" .NAS_CONTAINER}}'
+  NAS_PORT: '{{default "8080" .NAS_PORT}}'
+
+tasks:
+  default:
+    desc: Show the available project commands
+    cmds:
+      - task --list
+
+  setup:
+    desc: Create the local virtual environment and install development dependencies
+    cmds:
+      - python3 -m venv .venv
+      - '{{.PYTHON}} -m pip install --upgrade "pip>=26.2.1"'
+      - '{{.PIP}} install -e ".[dev]"'
+      - npm ci
+      - npx playwright install chromium
+
+  test:
+    desc: Run the automated test suite
+    preconditions:
+      - sh: test -x {{.PYTHON}}
+        msg: Run `task setup` first.
+    cmds:
+      - '{{.PYTHON}} -m pytest -q'
+
+  syntax:
+    desc: Check Python and browser JavaScript syntax
+    preconditions:
+      - sh: test -x {{.PYTHON}}
+        msg: Run `task setup` first.
+    cmds:
+      - '{{.PYTHON}} -m compileall -q dwnshelf'
+      - for file in dwnshelf/static/*.js scripts/*.cjs tests/*.cjs; do node --check "$file" || exit 1; done
+      - '{{.PYTHON}} -m py_compile scripts/create-demo-catalog.py'
+      - bash -n scripts/deploy-nas.sh
+
+  check:
+    desc: Run every local verification used before deployment
+    deps: [syntax, test, test:browser]
+
+  test:browser:
+    desc: Run isolated Chromium regression checks (requires ffmpeg)
+    cmds:
+      - npm test
+
+  test:firefox:
+    desc: Run the same browser regression tests with Playwright Firefox
+    env:
+      DWNSHELF_TEST_BROWSER: firefox
+    cmds:
+      - npm test
+
+  test:webkit:
+    desc: Run the same browser regression tests with Playwright WebKit
+    env:
+      DWNSHELF_TEST_BROWSER: webkit
+    cmds:
+      - npm test
+
+  demo:
+    desc: Run a disposable playable library on http://127.0.0.1:18635 with downloads paused
+    cmds:
+      - '{{.PYTHON}} scripts/create-demo-catalog.py --serve'
+
+  demo:docker:
+    desc: Try a temporary sample library with Docker Compose on 127.0.0.1
+    cmds:
+      - docker compose --env-file /dev/null -f compose.demo.yaml run --build --rm --service-ports preview
+
+  screenshots:
+    desc: Capture the fictional product gallery with Chromium and FFmpeg
+    cmds:
+      - node scripts/capture-showcase.cjs
+
+  guide:
+    desc: Build and verify a single-file guided tour in dist
+    cmds:
+      - node scripts/capture-showcase.cjs --guide
+
+  showcase:
+    desc: Build the gallery, offline guide, 1080p tour and shareable ZIP in dist
+    cmds:
+      - node scripts/capture-showcase.cjs --tour
+
+  dev:
+    desc: Start a local development server with its worker paused on port 8080
+    preconditions:
+      - sh: test -x .venv/bin/uvicorn
+        msg: Run `task setup` first.
+    env:
+      DWNSHELF_WORKER_ENABLED: "false"
+      DWNSHELF_SCAN_ON_START: "false"
+      DWNSHELF_COOKIE_FILE: "./data/cookies.txt"
+    cmds:
+      - .venv/bin/uvicorn dwnshelf.main:create_app --factory --reload --host 127.0.0.1 --port 8080
+
+  docker:build:
+    desc: Build the local Docker image
+    cmds:
+      - docker build -t dwnshelf:local .
+
+  docker:up:
+    desc: Build and start the local Docker Compose service
+    cmds:
+      - docker compose up -d --build
+
+  docker:down:
+    desc: Stop the local Docker Compose service without deleting its volumes
+    cmds:
+      - docker compose down
+
+  docker:logs:
+    desc: Follow local Docker Compose logs
+    cmds:
+      - docker compose logs -f --tail=200 dwnshelf
+
+  nas:status:
+    desc: Show the live NAS container and API health
+    cmds:
+      - >-
+        ssh -i "{{.NAS_SSH_KEY}}" -o BatchMode=yes -o ConnectTimeout=10
+        "{{.NAS_USER}}@{{.NAS_HOST}}"
+        "docker ps -a --filter name={{.NAS_CONTAINER}} --format '{{`{{.Names}}|{{.Image}}|{{.Status}}`}}'"
+      - curl -fsS "http://{{.NAS_HOST}}:{{.NAS_PORT}}/api/health"
+
+  nas:logs:
+    desc: Follow the live NAS container logs
+    cmds:
+      - >-
+        ssh -t -i "{{.NAS_SSH_KEY}}" -o BatchMode=yes
+        "{{.NAS_USER}}@{{.NAS_HOST}}"
+        "docker logs -f --tail 200 {{.NAS_CONTAINER}}"
+
+  nas:backup:
+    desc: Create a consistent timestamped SQLite backup on the NAS
+    cmds:
+      - >-
+        ssh -i "{{.NAS_SSH_KEY}}" -o BatchMode=yes
+        "{{.NAS_USER}}@{{.NAS_HOST}}"
+        "docker exec {{.NAS_CONTAINER}} python -c \"import datetime, sqlite3;
+        stamp=datetime.datetime.now(datetime.UTC).strftime('%Y%m%d-%H%M%S');
+        source=sqlite3.connect('/data/dwnshelf.sqlite3');
+        target=sqlite3.connect('/data/dwnshelf-backup-'+stamp+'.sqlite3');
+        source.backup(target); target.close(); source.close();
+        print('/data/dwnshelf-backup-'+stamp+'.sqlite3')\""
+
+  deploy:
+    desc: Test, back up, build, and safely deploy directly to the NAS
+    env:
+      NAS_HOST: '{{.NAS_HOST}}'
+      NAS_USER: '{{.NAS_USER}}'
+      NAS_SSH_KEY: '{{.NAS_SSH_KEY}}'
+      NAS_CONTAINER: '{{.NAS_CONTAINER}}'
+      NAS_PORT: '{{.NAS_PORT}}'
+    cmds:
+      - ./scripts/deploy-nas.sh
