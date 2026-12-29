@@ -30,29 +30,51 @@ function timeLeft(video) {
   return `${formatDuration(video.playback_duration - video.position_seconds)} left`;
 }
 
+function featuredTitles() {
+  const recent = [...state.recentVideos].sort((a, b) =>
+    String(b.upload_date || '').localeCompare(String(a.upload_date || '')));
+  // Keep the newest two, then offer one distinct pick per visible personal shelf.
+  const picks = new Map();
+  const add = (items, label = 'From your library', icon = 'film') => {
+    const video = items.find(item => !picks.has(item.id));
+    if (video) picks.set(video.id, { video, label, icon });
+  };
+  add(recent);
+  add(recent);
+  add(state.continuing, 'Continue watching', 'history');
+  add(state.homeLater, 'Watch later', 'later');
+  add(state.starred, 'From your favorites', 'star');
+  for (const item of recent) {
+    if (picks.size >= 5) break;
+    add([item]);
+  }
+  return [...picks.values()];
+}
+
 function renderSpotlight() {
   const target = byId('spotlight');
-  const picks = [...state.recentVideos].sort((a, b) =>
-    String(b.upload_date || '').localeCompare(String(a.upload_date || ''))).slice(0, 5);
+  const picks = featuredTitles();
   target.hidden = !picks.length || !state.homeLayout.featured;
   byId('quick-start').hidden = !!picks.length;
+  byId('home-feature').hidden = !picks.length;
   if (target.hidden) { target.replaceChildren(); return; }
-  const video = picks.find((item) => item.id === state.featuredId) || picks[0];
+  const index = Math.max(0, picks.findIndex(item => item.video.id === state.featuredId));
+  const { video, label, icon } = picks[index];
   state.featuredId = video.id;
-  const index = picks.indexOf(video);
   const position = video.position_seconds;
+  const playLabel = position ? `Resume at ${formatDuration(position)}` : video.audio_format ? 'Listen now' : 'Play now';
   const metadata = [creatorButton(video), video.upload_date && formatDate(video.upload_date),
-    video.duration_seconds && formatDuration(video.duration_seconds)].filter(Boolean);
-  const slideControl = (delta, label, icon) => `<button type="button" class="spot-arrow" aria-label="${label}" data-feature="${picks[(index + delta + picks.length) % picks.length].id}">${icons[icon]}</button>`;
+    timeLeft(video) || (video.duration_seconds && formatDuration(video.duration_seconds))].filter(Boolean);
+  const slideControl = (delta, label, icon) => `<button type="button" class="spot-arrow" aria-label="${label}" data-feature="${picks[(index + delta + picks.length) % picks.length].video.id}">${icons[icon]}</button>`;
   target.innerHTML = `
     <img class="spot-image" alt="" src="${localThumbnailUrl(video)}" data-fallback="${escapeHtml(video.thumbnail_url || '')}" fetchpriority="high" referrerpolicy="no-referrer" />
     <div class="spot-copy">
-      <div class="spot-label">${icons.film} From your library</div>
-      <h2 title="${escapeHtml(video.title)}">${escapeHtml(video.title)}</h2>
+      <div class="spot-label">${icons[icon]} ${label}</div>
+      <h2 aria-live="polite" title="${escapeHtml(video.title)}">${escapeHtml(video.title)}</h2>
       <div class="spot-meta">${metadata.join('<i></i>')}</div>
       ${video.summary ? `<p class="spot-synopsis">${escapeHtml(video.summary)}</p>` : ''}
       <div class="spot-actions">
-        <a class="open-video primary" data-video="${video.id}" href="${videoHref(video.id)}">${icons.play} ${position ? `Resume at ${formatDuration(position)}` : 'Play now'}</a>
+        <a class="open-video primary" data-video="${video.id}" href="${videoHref(video.id)}">${icons.play} ${playLabel}</a>
         <button class="spot-details" data-details="${video.id}" aria-label="More info">${icons.info}<span>More info</span></button>
         ${laterButton(video)}
         ${favoriteButton(video)}
@@ -60,9 +82,54 @@ function renderSpotlight() {
     </div>
     ${picks.length > 1 ? `<div class="spot-controls">
       ${slideControl(-1, 'Previous feature', 'left')}
-      ${picks.map((item, i) => `<button class="spot-dot" aria-label="Feature ${i + 1} of ${picks.length}" aria-pressed="${i === index}" data-feature="${item.id}"></button>`).join('')}
+      ${picks.map((item, i) => `<button class="spot-dot" aria-label="Feature ${i + 1} of ${picks.length}" aria-pressed="${i === index}" title="${escapeHtml(item.video.title)}" data-feature="${item.video.id}"></button>`).join('')}
       ${slideControl(1, 'Next feature', 'right')}
     </div>` : ''}`;
+}
+
+function setupHomeNavigation() {
+  const spot = byId('spotlight');
+  const hasModifier = event => event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+  function step(direction, focus = false) {
+    const arrow = spot.querySelector(direction > 0 ? '.spot-arrow:last-child' : '.spot-arrow:first-child');
+    if (!arrow) return;
+    state.featuredId = Number(arrow.dataset.feature);
+    renderSpotlight();
+    if (focus) spot.querySelector('.spot-dot[aria-pressed="true"]').focus({ preventScroll: true });
+  }
+  spot.addEventListener('keydown', event => {
+    if (hasModifier(event) || !['ArrowRight', 'ArrowLeft'].includes(event.key)) return;
+    event.preventDefault();
+    step(event.key === 'ArrowRight' ? 1 : -1, true);
+  });
+  let origin;
+  spot.addEventListener('touchstart', event => {
+    origin = event.touches.length === 1 && !event.target.closest('button, a') ? event.touches[0] : null;
+  }, { passive: true });
+  spot.addEventListener('touchcancel', () => { origin = null; });
+  spot.addEventListener('touchend', event => {
+    if (!origin) return;
+    const dx = event.changedTouches[0].clientX - origin.clientX;
+    const dy = event.changedTouches[0].clientY - origin.clientY;
+    origin = null;
+    if (Math.abs(dx) > Math.max(50, Math.abs(dy) * 2)) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  byId('home-rails').addEventListener('keydown', event => {
+    if (hasModifier(event) || event.target.closest('.row-menu')) return;
+    const card = event.target.closest('.shelf-track > *');
+    if (!card) return;
+    const track = card.parentElement;
+    const next = {
+      ArrowRight: card.nextElementSibling, ArrowLeft: card.previousElementSibling,
+      Home: track.firstElementChild, End: track.lastElementChild,
+    }[event.key];
+    if (!(next instanceof HTMLElement)) return;
+    const target = next.matches('button') ? next : next.querySelector('a, button');
+    if (!target) return;
+    event.preventDefault();
+    target.focus({ preventScroll: true });
+    next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 }
 
 function updateShelf(track) {
@@ -225,6 +292,7 @@ function renderLibraryContext() {
   const canPlayMany = state.videos.filter((v) => v.status === 'available').length >= 2;
   byId('play-shown').hidden = !canPlayMany || group?.video_count === state.videos.length;
   byId('play-shown').nextElementSibling.hidden = !canPlayMany;
+  byId('library-mix').hidden = !state.videos.some(video => video.status === 'available');
   for (const [key, active] of [['later', state.filterLater], ['favorite', state.filterFavorite]]) {
     byId('filter-' + key).setAttribute('aria-pressed', String(active));
   }
@@ -232,7 +300,6 @@ function renderLibraryContext() {
   const extra = [state.filterLater, state.filterFavorite, state.includeNotDownloaded, byId('library-creator').value, byId('library-duration').value, byId('library-format').value, byId('library-curation').value, state.selectedTag].filter(Boolean).length;
   byId('filter-toggle').lastElementChild.textContent = extra ? `Filters (${extra})` : 'Filters';
   const filtering = extra || state.creatorId || state.librarySearch.all || state.selectedTag || byId('library-watch').value;
-  byId('clear-filters').hidden = !filtering;
   byId('empty-library-copy').textContent = filtering ? 'Try another search or clear the filters.' :
     group ? 'Choose Add titles above to pick something from your library.' :
     'Add a source or scan your existing library.';
@@ -250,6 +317,9 @@ function applyLibraryFilters(params) {
     const id = Number(params.get(name));
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   };
+  if (state.collectionId !== positiveId('collection') || state.sourceId !== positiveId('source')) {
+    state.selected.clear();
+  }
   state.creatorId = positiveId('creator');
   state.collectionId = positiveId('collection');
   state.editShelfId = positiveId('editShelf');
@@ -266,8 +336,7 @@ function applyLibraryFilters(params) {
     select.value = params.get(key) || (key === 'sort' && state.collectionId ? 'collection' : '');
     if (select.selectedIndex < 0 || select.selectedOptions[0].hidden) select.selectedIndex = 0;
   }
-  setFiltersOpen(Boolean(state.filterLater || state.filterFavorite || state.includeNotDownloaded || state.creatorId || byId('library-duration').value || byId('library-format').value || byId('library-curation').value || state.editShelfId));
-  state.selected.clear();
+  setFiltersOpen(Boolean(state.editShelfId || state.includeNotDownloaded));
 }
 
 function saveLibraryFilters(params) {
@@ -346,7 +415,9 @@ async function saveTitle(restore) {
     byId('title-form').inert = false;
     titleEditor.saving = false;
   }
-  if (state.currentVideo?.id === video.id) {
+  if (musicPlayer.activeId()) {
+    musicPlayer.updateTrack({ id: video.id, title: title || original, original_title: title ? original : null });
+  } else if (state.currentVideo?.id === video.id) {
     state.currentVideo.title = title || original;
     state.currentVideo.original_title = title ? original : null;
     byId('player-title').textContent = state.currentVideo.title;
@@ -459,120 +530,6 @@ function reviewCollectionDeletion() {
   });
 }
 
-let searchFocus = null;
-let searchRequest = null;
-let searchDelay;
-function closeSearch() {
-  if (byId('search-modal').hidden) return;
-  clearTimeout(searchDelay);
-  searchRequest?.abort();
-  byId('search-modal').hidden = true;
-  searchFocus?.focus();
-  searchFocus = null;
-}
-
-let searchShelves = [];
-function searchMarkup(results) {
-  function group(label, items, render) {
-    return items.length ? `<section><h3>${label}</h3>${items.map(render).join('')}</section>` : '';
-  }
-  const link = (data, icon, name, subtitle = '') => `<button type="button" class="search-destination" ${data}>
-    <i>${icons[icon]}</i><span><strong>${escapeHtml(name)}</strong>${subtitle ? `<small>${escapeHtml(subtitle)}</small>` : ''}</span>${icons.right}</button>`;
-  if (!results) {
-    return group('Quick access', [
-      ['in_progress', 'history', 'Continue watching'], ['watch-later', 'later', 'Watch later'],
-      ['my-collections', 'stack', 'Collections & smart shelves'], ['bookmarks', 'bookmark', 'Your bookmarks'],
-    ], ([name, icon, label]) => link(`data-shortcut="${name}"`, icon, label));
-  }
-  return group('Creators', results.creators, (item) => link(`data-creator-browse="${item.id}"`, 'users', item.name))
-    + group('Series', results.series || [], (item) => link(`data-series="${item.id}"`, 'film', item.title, countEpisodes(item.episodes)))
-    + group('Albums', results.albums || [], (item) => link(`data-album="${item.id}"`, 'album', item.title, item.artist))
-    + group('Collections', results.collections, (item) => link(`data-collection="${item.id}"`, 'stack', item.name))
-    + group('Smart shelves', results.shelves, (item) => link(`data-found-shelf="${item.id}"`, 'pin', item.name))
-    + group('Tags', results.tags, (tag) => link(`data-tag-browse="${escapeHtml(tag.name)}"`, 'filter', '#' + tag.name))
-    + group('Bookmarks', results.bookmarks, (mark) => link(`data-at="${mark.video_id}" data-seconds="${mark.position_ms / 1000}"`,
-      'bookmark', mark.label, `${mark.title} · ${formatDuration(mark.position_ms / 1000)}`))
-    + group('Titles', results.videos, (video) => `<a class="open-video search-result" data-video="${video.id}" href="${videoHref(video.id)}">
-        <img loading="lazy" src="${localThumbnailUrl(video)}" alt="">
-        <span><strong>${escapeHtml(video.title)}</strong><small>${escapeHtml(video.creator_name || 'Unknown creator')} · ${timeLeft(video) || formatDuration(video.duration_seconds)}</small></span>
-        ${icons.play}</a>`) || '<p class="muted">No matching titles, creators, series, albums, collections, tags or bookmarks.</p>';
-}
-
-function quickSearch() {
-  clearTimeout(searchDelay);
-  searchRequest?.abort();
-  const controller = new AbortController();
-  searchRequest = controller;
-  const query = byId('global-search').value.trim();
-  const target = byId('search-results');
-  searchShelves = [];
-  state.searchResults = [];
-  target.scrollTop = 0;
-  target.innerHTML = query ? '<p class="muted">Searching…</p>' : searchMarkup();
-  if (!query) return;
-  searchDelay = setTimeout(async () => {
-    try {
-      const results = await api(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      state.searchResults = results.videos;
-      searchShelves = results.shelves;
-      target.innerHTML = searchMarkup(results);
-    } catch (error) { if (!controller.signal.aborted) target.textContent = error.message; }
-  }, 160);
-}
-
-function setupSearch() {
-  const input = byId('global-search');
-  const results = byId('search-results');
-  byId('search-launch').addEventListener('click', showSearch);
-  input.addEventListener('input', quickSearch);
-  byId('search-close').addEventListener('click', closeSearch);
-  byId('global-search-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    closeSearch();
-    browseVideos({ q: input.value.trim() });
-  });
-  byId('global-search-form').addEventListener('keydown', (event) => {
-    if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.isComposing) return;
-    const entries = [input, ...results.querySelectorAll('a, button')];
-    const index = entries.indexOf(event.target);
-    if (index < 0) return;
-    event.preventDefault();
-    entries[(index + (event.key === 'ArrowUp' ? -1 : 1) + entries.length) % entries.length].focus();
-  });
-  results.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    const { shortcut, foundShelf, at } = button.dataset;
-    if (at || shortcut || foundShelf) closeSearch();
-    if (shortcut === 'bookmarks') {
-      state.bookmarks = true;
-      byId('history-search').value = '';
-      resetPage('history');
-      goToShelf('history');
-    } else if (shortcut) goToShelf(shortcut);
-    if (foundShelf) {
-      const shelf = searchShelves.find((item) => item.id === Number(foundShelf));
-      if (shelf) browseVideos(shelf.filters);
-    }
-  });
-  document.addEventListener('keydown', (event) => {
-    const shortcut = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k';
-    if (!shortcut && (event.key !== '/' || event.metaKey || event.ctrlKey || event.target.matches('input, textarea, select, [contenteditable]'))) return;
-    if (event.altKey || event.isComposing || document.querySelector('.modal-backdrop:not([hidden]), .sidebar.open')) return;
-    event.preventDefault();
-    showSearch();
-  });
-}
-
-function showSearch() {
-  searchFocus = document.activeElement;
-  byId('search-modal').hidden = false;
-  byId('global-search').focus();
-  byId('global-search').select();
-  quickSearch();
-}
-
 // Keep menus within the viewport, including the last row of a scrollable table.
 function setupVideoMenus() {
   const openMenu = () => document.querySelector('.row-menu[open]');
@@ -581,7 +538,8 @@ function setupVideoMenus() {
     const box = menu.querySelector('div');
     const topEdge = document.querySelector('.topbar').getBoundingClientRect().bottom + 6;
     const tabs = document.querySelector('.phone-tabs').getBoundingClientRect();
-    const bottomEdge = (tabs.height ? tabs.top : innerHeight) - 6;
+    const dock = musicPlayer.activeId() && isMiniPlayer() && playerModal.getBoundingClientRect();
+    const bottomEdge = (dock ? dock.top : tabs.height ? tabs.top : innerHeight) - 6;
     const above = anchor.top - topEdge - 4;
     const below = bottomEdge - anchor.bottom - 4;
     if (anchor.top > bottomEdge || anchor.bottom < topEdge) {
@@ -631,6 +589,7 @@ function setupVideoMenus() {
 function setupLibrary() {
   byId('customize-home').addEventListener('click', customizeHome);
   document.querySelector('[data-customize]').addEventListener('click', customizeHome);
+  setupHomeNavigation();
   setupVideoMenus();
   setupSelectionActions();
   byId('player-edit-title').addEventListener('click', () => editTitle(state.currentVideo));
@@ -647,16 +606,6 @@ function setupLibrary() {
   byId('collection-form').addEventListener('submit', (event) => {
     event.preventDefault();
     submitCollection();
-  });
-  byId('bulk-collect').addEventListener('click', () => editCollection([...state.selected]));
-  byId('bulk-uncollect').addEventListener('click', async () => {
-    if (!activeCollection()) return;
-    try {
-      await saveCollectionChange(state.collectionId, [...state.selected], true);
-      state.selected.clear();
-      toast('Removed from collection');
-      await refresh();
-    } catch (error) { toast(error.message, true); }
   });
   byId('filter-toggle').addEventListener('click', () => setFiltersOpen(byId('more-filters').hidden));
   byId('clear-filters').addEventListener('click', () => {
@@ -790,6 +739,7 @@ function startPlayback(video, queue, autoplay, start, seconds) {
 }
 
 function playNext() {
+  if (musicPlayer.activeId()) return musicPlayer.next();
   const next = playingSession?.queue.slice(1);
   if (next?.length) openPlayer(next[0], next, byId('autoplay').checked, true, undefined, isMiniPlayer());
 }
@@ -824,7 +774,7 @@ function setupPlayback() {
     if (!state.currentVideo) return;
     const position = playingSession?.seconds ?? state.currentVideo.position_seconds;
     if (playingSession) playingSession.seconds = null;
-    player.playbackRate = Number(byId('playback-speed').value);
+    player.playbackRate = musicPlayer.activeId() ? 1 : Number(byId('playback-speed').value);
     if (position > 0 && position < player.duration) player.currentTime = position;
     const video = state.currentVideo;
     byId('player-duration').textContent = [
@@ -841,132 +791,10 @@ function setupPlayback() {
   player.addEventListener('pause', () => { if (!player.ended) checkpoint(); });
   player.addEventListener('ended', () => {
     checkpoint(true);
+    if (sleepTimer.stopAfterTitle()) return;
+    if (musicPlayer.activeId()) return musicPlayer.finished();
     if (byId('autoplay').checked) playNext();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkpoint(); });
   window.addEventListener('pagehide', () => checkpoint());
-}
-
-let selectionAnchor = null;
-
-function selectedTitles() {
-  return state.videos.filter((item) => item.status === 'available' && state.selected.has(item.id));
-}
-
-function handleRangeSelection(event) {
-  const box = event.target.closest('.video-select');
-  if (!box || !event.shiftKey || !selectionAnchor) return;
-  const boxes = [...byId('library-videos-view').querySelectorAll('.video-select')];
-  const anchor = boxes.findIndex((item) => item.dataset.video === selectionAnchor);
-  const target = boxes.indexOf(box);
-  if (anchor < 0 || target < 0) return;
-  for (const item of boxes.slice(Math.min(anchor, target), Math.max(anchor, target) + 1)) {
-    item.checked = box.checked;
-    if (box.checked) state.selected.add(Number(item.dataset.video));
-    else state.selected.delete(Number(item.dataset.video));
-  }
-}
-
-function handleSelectionChange(event) {
-  const checkbox = event.target.closest('.video-select');
-  if (!checkbox) return;
-  selectionAnchor = checkbox.dataset.video;
-  const id = Number(selectionAnchor);
-  if (checkbox.checked) state.selected.add(id);
-  else state.selected.delete(id);
-  updateBulkBar();
-}
-
-function updateSelectionActions(count) {
-  if (!count) {
-    selectionAnchor = null;
-    byId('selection-more').open = false;
-    return;
-  }
-  const titles = selectedTitles();
-  const length = titles.reduce((total, item) => total + (item.duration_seconds || 0), 0);
-  byId('selection-duration').textContent = length && titles.every(item => item.duration_seconds)
-    ? ` · ${formatDuration(length)}` : '';
-  const remove = titles.every(item => item.saved_at);
-  const label = remove ? 'Remove from Watch later' : 'Watch later';
-  const later = byId('bulk-later');
-  later.title = label;
-  later.setAttribute('aria-label', label);
-  later.lastElementChild.textContent = label;
-  later.dataset.remove = String(remove);
-  const more = byId('selection-more');
-  more.querySelector('[data-apply-selection="watched"]').hidden = titles.every(item => item.watched);
-  more.querySelector('[data-apply-selection="unplayed"]').hidden = !titles.some(item => item.watched || item.position_seconds);
-  more.querySelector('[data-apply-selection="favorite"]').hidden = titles.every(item => item.favorite);
-  more.querySelector('[data-apply-selection="unfavorite"]').hidden = !titles.some(item => item.favorite);
-}
-
-function setupSelectionActions() {
-  byId('bulk-play').addEventListener('click', () => playVideos(selectedTitles(), false));
-  byId('bulk-enqueue').addEventListener('click', () => {
-    if (!isMiniPlayer() || !playingSession) return;
-    const queued = new Set(playingSession.queue.map(item => item.id));
-    const additions = selectedTitles().filter(item => !queued.has(item.id));
-    playingSession.queue.push(...additions);
-    renderQueue();
-    toast(additions.length ? `Added ${additions.length} to the queue` : 'Already in the queue');
-  });
-  byId('selection-more').addEventListener('click', (event) => {
-    const action = event.target.closest('[data-apply-selection]')?.dataset.applySelection;
-    if (!action) return;
-    byId('selection-more').querySelector('summary').focus();
-    reviewLibraryAction(selectedTitles(), action);
-  });
-}
-
-function reviewLibraryAction(items, action) {
-  const ids = items.map(item => item.id);
-  const viewing = action === 'watched' || action === 'unplayed';
-  const title = {
-    watched: 'Mark watched', unplayed: 'Mark unplayed',
-    favorite: 'Add to favorites', unfavorite: 'Remove from favorites',
-  }[action];
-  const audience = viewing
-    ? 'This updates your viewing profile and clears saved playback positions. Bookmarks stay in place.'
-    : 'Favorites are shared with everyone who uses this library.';
-  startCatalogForm({
-    title,
-    copy: `${ids.length} ${ids.length === 1 ? 'title' : 'titles'} selected. ${audience}`,
-    fields: `<ul class="inbox-review">${items.map(item => `<li><span>${escapeHtml(item.title)}</span>
-      <small>${escapeHtml(item.creator_name || 'Unknown creator')}</small></li>`).join('')}</ul>`,
-    submit: title,
-    action: async () => {
-      if (viewing) {
-        if (ids.includes(state.currentVideo?.id)) player.pause();
-        await Promise.all(ids.map(id => pendingSaves.get(id)));
-      }
-      await api('/api/library/selection', { method: 'PUT', body: JSON.stringify({ action, video_ids: ids }) });
-      if (ids.includes(state.currentVideo?.id)) {
-        if (viewing) {
-          playingSession.started = false;
-          playingSession.savedPosition = null;
-          state.currentVideo.position_seconds = 0;
-          state.currentVideo.watched = action === 'watched';
-          renderWatchAction();
-        } else {
-          const favorite = state.currentVideo.favorite = action === 'favorite';
-          const button = byId('player-favorite-button');
-          button.classList.toggle('active', favorite);
-          button.setAttribute('aria-pressed', String(favorite));
-          button.lastElementChild.textContent = favorite ? 'Favorited' : 'Favorite';
-        }
-      }
-      if (playingSession) {
-        for (const entry of playingSession.queue) {
-          if (!ids.includes(entry.id)) continue;
-          if (viewing) Object.assign(entry, { position_seconds: 0, watched: action === 'watched' });
-          else entry.favorite = action === 'favorite';
-        }
-      }
-      state.selected.clear();
-      updateBulkBar();
-      toast(viewing ? 'Watch status updated' : 'Favorites updated');
-      await refresh();
-    },
-  });
 }

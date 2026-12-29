@@ -16,7 +16,7 @@ function showAudioArt(codec) {
   const art = byId('audio-art');
   player.removeAttribute('poster');
   byId('audio-title').textContent = video.title;
-  byId('audio-artist').textContent = video.creator_name || '';
+  byId('audio-artist').textContent = video.artist || video.creator_name || '';
   byId('audio-codec').textContent = `Audio · ${playingSession.copy ? 'AAC' : codec.toUpperCase()}`;
   art.querySelectorAll('img').forEach((image) => {
     image.onerror = () => { image.hidden = true; };
@@ -133,7 +133,10 @@ function switchVersion() {
   if (!playingSession || !state.currentVideo) return;
   const id = state.currentVideo.id;
   const session = playingSession;
-  const time = player.currentTime || session.seconds || state.currentVideo.position_seconds || 0;
+  // Seeking back to zero is deliberate. Do not revive an old checkpoint when
+  // switching versions or when a freshly selected song needs a browser copy.
+  const time = player.readyState >= 1 ? player.currentTime :
+    session.seconds ?? (musicPlayer.activeId() ? 0 : state.currentVideo.position_seconds || 0);
   player.pause();
   session.started = false;
   session.copy = !session.copy;
@@ -144,7 +147,8 @@ function switchVersion() {
   hideMediaInfo();
   player.poster = localThumbnailUrl(state.currentVideo);
   player.src = `/api/videos/${id}/${session.copy ? 'browser-copy/' : ''}stream`;
-  player.focus();
+  if (musicPlayer.activeId()) byId('music-player-toggle').focus();
+  else player.focus();
   player.play().catch(() => { /* Keep the native Play control available. */ });
 }
 
@@ -204,6 +208,7 @@ function setupMediaOptions() {
     const session = playingSession;
     if (!session || player.videoWidth || mediaPanel) return;
     if (session.copy) return showAudioArt('aac');
+    if (musicPlayer.activeId() && state.currentVideo.media_format) return showAudioArt(state.currentVideo.media_format);
     try {
       const details = await api(`/api/videos/${state.currentVideo.id}/browser-copy?inspect=true`, { signal: watchRequest.signal });
       if (session !== playingSession || player.videoWidth || mediaPanel || !details.tracks) return;
@@ -235,6 +240,101 @@ function setupMediaOptions() {
   });
 }
 
+// Timed stops belong to the open player, even as autoplay replaces its session.
+// An end-of-title stop belongs only to the current session.
+const sleepTimer = (() => {
+  let deadline = 0;
+  let timeout;
+
+  function remaining() {
+    if (playingSession?.stopAtEnd) return 'End of title';
+    return deadline ? formatDuration(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))) : '';
+  }
+
+  function update() {
+    const label = remaining();
+    const button = byId('watch-sleep');
+    byId('sleep-label').textContent = label || 'Sleep timer';
+    button.classList.toggle('active', !!label);
+    button.setAttribute('aria-label', label ? `Sleep timer · ${label}` : 'Sleep timer');
+    const status = byId('sleep-active');
+    if (status) {
+      status.textContent = label;
+      status.parentElement.hidden = !label;
+    }
+    if (isMiniPlayer()) syncMiniPlayer();
+  }
+
+  function clear() {
+    clearTimeout(timeout);
+    deadline = 0;
+    if (playingSession) playingSession.stopAtEnd = false;
+    update();
+  }
+
+  function tick() {
+    if (!deadline || !playingSession) return;
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      // Closing a bookmark or cover dialog must not restart a timed-out player.
+      playingSession.sleepPaused = true;
+      player.pause();
+      clear();
+      toast('Sleep timer ended');
+      return;
+    }
+    update();
+    timeout = setTimeout(tick, Math.min(1000, left));
+  }
+
+  function stopAfterTitle() {
+    const elapsed = deadline && Date.now() >= deadline;
+    if (!playingSession?.stopAtEnd && !elapsed && !playingSession?.sleepPaused) return false;
+    clear();
+    return true;
+  }
+
+  function open() {
+    if (!playingSession || catalogForm) return;
+    const active = remaining();
+    const set = (value) => {
+      clear();
+      if (value === 'end') {
+        playingSession.stopAtEnd = true;
+        update();
+        toast('Playback will stop after this title');
+      } else if (value) {
+        deadline = Date.now() + Number(value) * 60000;
+        tick();
+        toast(`Playback will pause in ${value} min`);
+      } else toast('Sleep timer off');
+    };
+    startCatalogForm({
+      title: 'Sleep timer',
+      copy: 'Choose when to pause playback. The timer keeps running between titles and resets when you close the player.',
+      fields: `${active ? `<div class="sleep-current">
+          <strong id="sleep-active" role="timer">${active}</strong>
+          <button type="button" class="text-button" data-sleep="">Turn off timer</button>
+        </div>` : ''}
+        <div class="sleep-options">
+          ${[15, 30, 45, 60].map(minutes => `<button type="button" class="secondary" data-sleep="${minutes}">${minutes} min</button>`).join('')}
+          <button type="button" class="secondary" data-sleep="end">End of this title</button>
+        </div>
+        <label>Custom time in minutes<input type="number" name="minutes" required min="1" max="720" inputmode="numeric" placeholder="1–720"></label>`,
+      submit: 'Set timer',
+      action: ({ minutes }) => set(minutes),
+    });
+    for (const button of byId('catalog-form').querySelectorAll('[data-sleep]')) {
+      button.addEventListener('click', () => {
+        set(button.dataset.sleep);
+        closeCatalogForm();
+      });
+    }
+  }
+
+  return { clear, open, remaining, stopAfterTitle, update };
+})();
+
 // No titles, file URLs or viewer information are saved in these browser preferences.
 const devicePlayback = (() => {
   const key = 'dwnshelf.playback';
@@ -260,16 +360,23 @@ const devicePlayback = (() => {
     try {
       navigator.mediaSession.metadata = video ? new MediaMetadata({
         title: video.title,
-        artist: video.creator_name || '',
-        album: window.dwnshelfSite.name,
+        artist: video.artist || video.creator_name || '',
+        album: video.album_title || window.dwnshelfSite.name,
         artwork: [{ src: new URL(localThumbnailUrl(video), location.href).href }],
       }) : null;
       published = Boolean(video);
     } catch { /* Playback is independent of system metadata support. */ }
-    try {
-      const hasNext = video && playingSession?.queue.length > 1;
-      navigator.mediaSession.setActionHandler('nexttrack', hasNext ? playNext : null);
-    } catch { /* Some platforms do not expose a Next control. */ }
+    const song = video && musicPlayer.activeId();
+    const hasNext = video && (song ? musicPlayer.canAdvance() : playingSession?.queue.length > 1);
+    const actions = {
+      nexttrack: hasNext ? playNext : null,
+      previoustrack: song ? musicPlayer.previous : null,
+      seekto: song ? ({ seekTime }) => seekPlayer(seekTime) : null,
+    };
+    for (const [action, handler] of Object.entries(actions)) {
+      try { navigator.mediaSession.setActionHandler(action, handler); }
+      catch { /* Some platforms do not expose every action. */ }
+    }
   }
 
   function applyTracks(tracks) {
@@ -294,7 +401,8 @@ const devicePlayback = (() => {
 
   function setRate(rate) {
     deviceSpeed.value = speed.value = rate;
-    player.defaultPlaybackRate = player.playbackRate = Number(rate);
+    player.defaultPlaybackRate = Number(rate);
+    player.playbackRate = musicPlayer.activeId() ? 1 : Number(rate);
   }
 
   function setup() {

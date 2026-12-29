@@ -370,9 +370,10 @@ select:focus, input:focus, textarea:focus { border-color: var(--accent); }
 .live-badge.paused i { background: var(--muted); box-shadow: none; }
 .download-activity-panel { margin-bottom: 14px; }
 .download-activity-summary { margin: 0 24px 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 9px; }
-.download-activity-summary > span { padding: 7px 10px; border: 1px solid var(--line-soft); border-radius: 99px; background: var(--input); }
+.download-activity-summary > button { color: var(--muted-bright); font-weight: 500; padding: 8px 12px; min-height: 36px; border: 1px solid var(--line-soft); border-radius: 99px; background: var(--input); }
 .download-activity-summary strong { color: var(--text); margin-right: 3px; }
-.download-activity-summary .download-summary-failed strong { color: #fb8b9c; }
+.download-activity-summary > button:hover { border-color: var(--muted); }
+.download-activity-summary > button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--action-ink); }
 .download-activity-summary small { color: var(--muted); }
 .download-creator-groups { padding: 0 24px 24px; display: grid; gap: 12px; }
 .download-creator-group { overflow: hidden; border: 1px solid var(--line-soft); border-radius: 13px; background: var(--surface-tint); }

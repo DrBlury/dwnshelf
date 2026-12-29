@@ -44,7 +44,10 @@ function updateWelcome() {
   document.querySelectorAll('.worker-notice').forEach((item) => { item.hidden = state.health.worker_enabled !== false; });
 }
 
-const inboxSelection = new Set();
+// Keep picks local to the current inbox visit. The API accepts up to 500 IDs.
+const inboxSelection = new Map();
+const inboxLimit = 500;
+let inboxAnchor = null;
 
 function setInboxCreator(value) {
   // The URL may be restored before creator options have arrived.
@@ -67,7 +70,6 @@ function restoreInboxFilters(params) {
     select.value = params.get(key) || '';
     if (select.selectedIndex < 0) select.selectedIndex = 0;
   }
-  clearInboxSelection();
 }
 
 function saveInboxFilters(params) {
@@ -88,67 +90,170 @@ function inboxCheckbox(video) {
     aria-label="Select ${escapeHtml(video.title)}" ${inboxSelection.has(video.id) ? 'checked' : ''}></label>`;
 }
 
+function inboxContext(items, shown) {
+  const elsewhere = items.filter(item => !shown.has(item.id)).length;
+  const known = items.filter(item => item.duration_seconds != null);
+  const total = known.reduce((sum, item) => sum + item.duration_seconds, 0);
+  return [
+    elsewhere && `${elsewhere} off this page`,
+    known.length && formatDuration(total) + (known.length < items.length ? '+' : ''),
+  ].filter(Boolean).join(' · ');
+}
+
+function chooseInbox(videos, select) {
+  const additions = videos.filter(video => !inboxSelection.has(video.id));
+  if (select && inboxSelection.size + additions.length > inboxLimit) {
+    toast(`Choose up to ${inboxLimit} videos at a time. Review your selection or clear some first.`, true);
+  } else {
+    for (const video of videos) {
+      if (select) inboxSelection.set(video.id, video);
+      else inboxSelection.delete(video.id);
+    }
+  }
+  updateInboxSelection();
+}
+
 function updateInboxSelection() {
-  const available = new Set(state.newVideos.filter(canQueue).map((video) => video.id));
-  for (const id of inboxSelection) if (!available.has(id)) inboxSelection.delete(id);
+  // A refresh can change a visible title's status. Off-page picks are
+  // rechecked together with the visible ones when opening the review.
+  for (const video of state.newVideos) {
+    if (!inboxSelection.has(video.id)) continue;
+    if (canQueue(video)) inboxSelection.set(video.id, video);
+    else inboxSelection.delete(video.id);
+  }
+  const available = state.newVideos.filter(canQueue);
   const count = inboxSelection.size;
-  byId('select-inbox').hidden = !available.size;
-  byId('select-inbox').textContent = count === available.size ? 'Deselect shown' : 'Select shown';
+  byId('select-inbox').hidden = !available.length;
+  byId('select-inbox').textContent = available.every(item => inboxSelection.has(item.id)) ? 'Deselect shown' : 'Select shown';
   byId('inbox-actions').hidden = !count;
   byId('inbox-count').textContent = `${count} selected`;
+  byId('inbox-context').textContent = inboxContext([...inboxSelection.values()], new Set(available.map(item => item.id)));
   byId('new-videos-grid').querySelectorAll('[data-inbox-id]').forEach((input) => {
     input.checked = inboxSelection.has(Number(input.dataset.inboxId));
   });
 }
 
 function clearInboxSelection() {
+  inboxAnchor = null;
   inboxSelection.clear();
   updateInboxSelection();
 }
 
-async function queueInbox(videoIds) {
+async function queueInbox(videoIds, reviewedIds = videoIds) {
   const result = await api('/api/videos/bulk-download', {
     method: 'POST', body: JSON.stringify({ video_ids: videoIds }),
   });
-  for (const id of videoIds) inboxSelection.delete(id);
+  for (const id of reviewedIds) inboxSelection.delete(id);
+  updateInboxSelection();
   const message = result.queued === 1 ? '1 download queued' : `${result.queued} downloads queued`;
   toast(message + (result.already_active ? ` · ${result.already_active} already active` : ''));
   await refresh();
 }
 
-function reviewDownloads() {
-  const videos = state.newVideos.filter((video) => inboxSelection.has(video.id) && canQueue(video));
-  if (!videos.length) return;
-  const count = videos.length;
-  const summary = `${count} video${count === 1 ? '' : 's'}`;
+async function reviewDownloads() {
+  if (catalogForm || !inboxSelection.size) return;
+  const selection = new Map(inboxSelection);
+  const shown = new Set(state.newVideos.map(item => item.id));
+  const controller = new AbortController();
+  let included = [];
   startCatalogForm({
-    title: `Download ${summary}?`,
+    title: 'Review downloads',
     copy: state.health.worker_enabled
       ? 'Follow progress in Activity. Your subscription settings will stay the same.'
       : 'Background work is paused. These videos will wait in the queue until the worker starts.',
-    fields: `<ul class="inbox-review">${videos.map((video) => `<li>
-      <span>${escapeHtml(video.title)}</span><small>${escapeHtml(video.creator_name || 'Unknown creator')} · ${formatDuration(video.duration_seconds)}</small>
-    </li>`).join('')}</ul>`,
+    fields: `<div id="download-review">
+      <div class="review-tools">
+        <div class="inbox-summary" role="status"><strong>Checking availability…</strong><small></small></div>
+        <button type="button" class="mini-action" id="review-page-only" hidden>This page only</button>
+      </div>
+      <ul class="inbox-review" aria-label="Selected videos"></ul>
+    </div>`,
     submit: 'Queue downloads',
-    action: () => queueInbox(videos.map((video) => video.id)),
+    focus: '#catalog-cancel',
+    onClose: () => controller.abort(),
+    action: () => {
+      if (!included.length) throw new Error('Choose a video to download.');
+      return queueInbox(included.map(item => item.id), selection.keys());
+    },
   });
+  const review = byId('download-review');
+  const submit = byId('catalog-form').querySelector('[type="submit"]');
+  submit.disabled = true;
+  let items;
+  try {
+    items = await api('/api/videos/download-preview', {
+      method: 'POST', body: JSON.stringify({ video_ids: [...selection.keys()] }), signal: controller.signal,
+    });
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      review.querySelector('strong').textContent = 'Could not check availability';
+      byId('catalog-error').textContent = error.message;
+      byId('catalog-error').hidden = false;
+    }
+    return;
+  }
+  if (controller.signal.aborted) return;
+  items = items.filter(item => selection.has(item.id));
+  const blocked = {
+    active: 'Already in the queue', downloaded: 'Already downloaded', disabled: 'Source plugin disabled',
+    missing: 'Removed from the catalog', unavailable: 'No longer available',
+  };
+  const list = review.querySelector('ul');
+  const pageOnly = byId('review-page-only');
+  list.innerHTML = items.map(item => {
+    const ready = item.state === 'ready';
+    const title = item.title || selection.get(item.id).title;
+    const note = ready ? (shown.has(item.id) ? '' : 'Off this page') : blocked[item.state];
+    if (!ready) inboxSelection.delete(item.id);
+    return `<li><label>
+      <input type="checkbox" value="${item.id}" ${ready ? 'checked' : 'disabled'}>
+      <span>${escapeHtml(title)}
+        <small>${escapeHtml(item.creator_name || 'Unknown creator')} · ${formatDuration(item.duration_seconds)}</small>
+        ${note ? `<small class="review-note">${note}</small>` : ''}
+      </span>
+    </label></li>`;
+  }).join('');
+  updateInboxSelection();
+  const boxes = [...list.querySelectorAll('input')];
+  const update = () => {
+    included = items.filter((item, index) => item.state === 'ready' && boxes[index].checked);
+    review.querySelector('strong').textContent = `${included.length} of ${items.length} selected`;
+    review.querySelector('small').textContent = inboxContext(included, shown);
+    pageOnly.hidden = !included.some(item => !shown.has(item.id)) || !included.some(item => shown.has(item.id));
+    submit.disabled = !included.length;
+  };
+  list.addEventListener('change', update);
+  pageOnly.addEventListener('click', () => {
+    for (const box of boxes) if (!shown.has(Number(box.value))) box.checked = false;
+    update();
+    list.querySelector(':checked')?.focus();
+  });
+  update();
+  if (document.activeElement === byId('catalog-cancel')) list.querySelector(':checked')?.focus();
 }
 
 function setupInbox() {
-  byId('new-videos-grid').addEventListener('change', ({ target }) => {
-    const id = Number(target.dataset.inboxId);
-    if (!id) return;
-    if (target.checked) inboxSelection.add(id);
-    else inboxSelection.delete(id);
-    updateInboxSelection();
+  byId('toggle-inbox-filters').addEventListener('click', ({ currentTarget }) => {
+    currentTarget.setAttribute('aria-expanded', String(currentTarget.getAttribute('aria-expanded') !== 'true'));
+  });
+  byId('new-videos-grid').addEventListener('click', ({ target, shiftKey }) => {
+    if (!target.matches('[data-inbox-id]')) return;
+    const available = state.newVideos.filter(canQueue);
+    const end = available.findIndex(item => item.id === Number(target.dataset.inboxId));
+    const start = shiftKey && inboxAnchor?.isConnected
+      ? available.findIndex(item => item.id === Number(inboxAnchor.dataset.inboxId)) : end;
+    inboxAnchor = target;
+    chooseInbox(available.slice(Math.min(start, end), Math.max(start, end) + 1), target.checked);
   });
   byId('select-inbox').addEventListener('click', () => {
-    const ids = state.newVideos.filter(canQueue).map((video) => video.id);
-    if (inboxSelection.size === ids.length) inboxSelection.clear();
-    else for (const id of ids) inboxSelection.add(id);
-    updateInboxSelection();
+    inboxAnchor = null;
+    const available = state.newVideos.filter(canQueue);
+    chooseInbox(available, available.some(item => !inboxSelection.has(item.id)));
   });
-  byId('clear-inbox').addEventListener('click', clearInboxSelection);
+  byId('clear-inbox').addEventListener('click', () => {
+    clearInboxSelection();
+    byId(byId('select-inbox').hidden ? 'new-videos-search' : 'select-inbox').focus();
+  });
   byId('download-selected').addEventListener('click', reviewDownloads);
   byId('reset-inbox').addEventListener('click', () => {
     restoreInboxFilters(new URLSearchParams());

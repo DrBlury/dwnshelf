@@ -104,19 +104,25 @@ function bookmarkRow(bookmark, showVideo) {
 
 function renderHistory() {
   document.querySelectorAll('[data-history]').forEach((tab) => {
-    const active = (tab.dataset.history === 'bookmarks') === state.bookmarks;
+    const active = tab.dataset.history === state.historyTab;
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-pressed', String(active));
   });
   byId('history-search').placeholder = state.bookmarks ? 'Find a bookmark or title' : 'Search history';
+  byId('history-search').setAttribute('aria-label', byId('history-search').placeholder);
   const timeline = byId('history-list');
   const items = state.historyItems;
   renderPagination('history');
   if (!items.length) {
     const filtered = !!byId('history-search').value;
+    const [title, message] = filtered ? ['No matches', 'Try another search.'] : {
+      bookmarks: ['Save a moment', 'Use Bookmark in the player to save a timestamp and a note.'],
+      in_progress: ['Nothing in progress', 'Unfinished titles will appear here when you pause playback.'],
+      watched: ['Nothing watched yet', 'Finish a title or mark it watched to see it here.'],
+      played: ['Your history starts here', 'Titles you play or mark as watched will show up here.'],
+    }[state.historyTab];
     timeline.innerHTML = `<div class="empty-state">${state.bookmarks ? icons.bookmark : icons.history}
-      <h3>${filtered ? 'No matches' : state.bookmarks ? 'Save a moment' : 'Your history starts here'}</h3>
-      <p>${filtered ? 'Try another search.' : state.bookmarks ? 'Use Bookmark in the player to save a timestamp and a note.' : 'Videos you play or mark as watched will show up here.'}</p>
+      <h3>${title}</h3><p>${message}</p>
       ${filtered ? '' : '<button class="secondary" data-browse-all>Browse library</button>'}</div>`;
     return;
   }
@@ -174,11 +180,42 @@ function editingShelf() {
 function updateShelfHint() {
   const filters = currentFilters();
   const editing = editingShelf();
-  const useful = Object.keys(filters).some((key) => key !== 'collection' && key !== 'source' && !(key === 'sort' && filters[key] === 'collection'));
-  byId('shelf-hint').hidden = state.libraryMode !== 'all' || (!editing && !useful && byId('more-filters').hidden);
+  const chips = [];
+  for (const [key, value] of Object.entries(filters)) {
+    if (['collection', 'source'].includes(key) || (key === 'sort' && value === 'collection')) continue;
+    chips.push([key, filterText({ [key]: value })]);
+  }
+  if (state.includeNotDownloaded) {
+    const status = byId('library-status');
+    chips.push(['include', status.value ? status.selectedOptions[0].textContent : 'Include not downloaded']);
+  }
+  byId('shelf-hint').hidden = state.libraryMode !== 'all' || (!editing && !chips.length && byId('more-filters').hidden);
   byId('end-shelf-edit').hidden = !editing;
   byId('save-shelf-label').textContent = editing ? 'Update shelf' : 'Save smart shelf';
-  byId('shelf-description').textContent = (editing ? `Editing “${editing.name}” · ` : '') + filterText(filters);
+  byId('shelf-context').textContent = editing ? `Editing “${editing.name}”` : chips.length ? '' : filterText(filters);
+  byId('active-filters').innerHTML = chips.map(([key, text]) => `<button type="button" class="filter-chip"
+    ${key === 'tag' ? 'id="library-tag-filter"' : ''} data-remove-filter="${key}"
+    aria-label="Remove filter ${escapeHtml(text)}" title="${escapeHtml(text)}"><span>${escapeHtml(text)}</span>${icons.close}</button>`).join('');
+  byId('clear-filters').hidden = !chips.length;
+}
+
+function removeLibraryFilter(key) {
+  if (key === 'q') state.librarySearch.all = byId('library-search').value = '';
+  else if (key === 'tag') state.selectedTag = byId('library-tag').value = '';
+  else if (key === 'favorite') state.filterFavorite = false;
+  else if (key === 'later') state.filterLater = false;
+  else if (key === 'include') {
+    state.includeNotDownloaded = false;
+    byId('library-status').value = '';
+  } else {
+    if (key === 'creator') state.creatorId = null;
+    byId('library-' + key).value = key === 'sort' ? (state.collectionId ? 'collection' : 'downloaded') : '';
+  }
+  resetPage('library');
+  syncViewUrl();
+  updateShelfHint();
+  byId('filter-toggle').focus({ preventScroll: true });
+  refresh();
 }
 
 function renderPinned(cards) {
@@ -396,8 +433,7 @@ async function editNotes(id) {
   });
 }
 
-function bulkTags() {
-  const ids = [...state.selected];
+function bulkTags(ids) {
   startCatalogForm({
     title: 'Edit tags',
     copy: `Apply this change to ${ids.length} selected title${ids.length === 1 ? '' : 's'} for everyone in the library.`,
@@ -479,10 +515,9 @@ function setupCatalog() {
   byId('catalog-form').addEventListener('submit', submitCatalogForm);
   byId('catalog-close').addEventListener('click', closeCatalogForm);
   byId('details-close').addEventListener('click', dismissDetails);
-  byId('bulk-tags').addEventListener('click', bulkTags);
-  byId('bulk-later').addEventListener('click', (event) => {
-    const button = event.currentTarget;
-    changeLater(selectedTitles().map(item => item.id), button.dataset.remove !== 'true', button);
+  byId('active-filters').addEventListener('click', event => {
+    const chip = event.target.closest('[data-remove-filter]');
+    if (chip) removeLibraryFilter(chip.dataset.removeFilter);
   });
   byId('save-shelf').addEventListener('click', () => {
     const shelf = editingShelf();
@@ -520,8 +555,8 @@ function setupCatalog() {
       closeSearch();
       openDetails(Number(data.details));
     } else if (data.history) {
-      state.bookmarks = data.history === 'bookmarks';
-      byId('history-search').value = '';
+      if (data.history === state.historyTab) return;
+      state.historyTab = data.history;
       resetPage('history');
       syncViewUrl('push');
       refresh({ force: true });

@@ -15,9 +15,12 @@
     <link rel="stylesheet" href="/static/watch.css" />
     <link rel="stylesheet" href="/static/captions.css" />
     <link rel="stylesheet" href="/static/groups.css" />
+    <link rel="stylesheet" href="/static/mix.css" />
     <link rel="stylesheet" href="/static/series.css" />
     <link rel="stylesheet" href="/static/inbox.css" />
     <link rel="stylesheet" href="/static/tv.css" />
+    <link rel="stylesheet" href="/static/music.css" />
+    <link rel="stylesheet" href="/static/music-player.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -33,6 +36,9 @@
           </button>
           <button class="nav-item" data-view="library">
             <span data-icon="library"></span>Library
+          </button>
+          <button class="nav-item" data-view="music">
+            <span data-icon="music"></span>Music
           </button>
           <button class="nav-item" data-view="my-collections">
             <span data-icon="stack"></span>Collections
@@ -130,9 +136,29 @@
                 <span><kbd>Enter</kbd> <span id="tv-action">Play</span></span><span><kbd>Esc</kbd> Back</span></div>
             </div>
           </section>
+          <section class="view" data-page="music" id="music" aria-label="Music library">
+            <div class="music-toolbar">
+              <nav id="music-nav" aria-label="Browse music">
+                <button data-music-view="home">Listen now</button>
+                <button data-music-view="all">Songs</button>
+                <button data-music-view="albums">Albums</button>
+                <button data-music-view="artists">Artists</button>
+                <button data-music-view="playlists">Playlists</button>
+                <button data-music-view="liked">Liked songs</button>
+              </nav>
+              <div class="search-box"><span data-icon="search"></span><input id="music-search" type="search" maxlength="200" placeholder="Search music" aria-label="Search music"></div>
+            </div>
+            <div id="music-resume" hidden></div>
+            <div id="music-load" hidden><span role="status"></span><button class="text-button" data-music-cancel>Cancel</button></div>
+            <div id="music-content"></div>
+            <div class="pagination panel" data-pagination="music" hidden></div>
+          </section>
           <section class="view active" data-page="dashboard">
             <div class="home-loading" aria-label="Loading library" role="status" id="home-loading"><div></div><div></div><div></div><div></div><div></div></div>
-            <div id="spotlight" hidden class="spotlight" aria-label="Featured videos" role="region"></div>
+            <div id="home-feature" hidden>
+              <div id="spotlight" hidden class="spotlight" aria-label="Featured videos" role="region"></div>
+              <button type="button" class="secondary" data-mix aria-haspopup="dialog"><span data-icon="shuffle"></span>Make a mix</button>
+            </div>
             <div id="quick-start" hidden>
               <div class="welcome-cover">
                 <h2>Start your library</h2>
@@ -227,8 +253,10 @@
           </section>
           <section class="view" data-page="history">
             <div class="personal-tools">
-              <div class="view-switcher">
+              <div class="view-switcher" role="group" aria-label="History view">
                 <button class="view-switch active" data-history="played" aria-pressed="true">Recently played</button>
+                <button class="view-switch" data-history="in_progress" aria-pressed="false">In progress</button>
+                <button class="view-switch" data-history="watched" aria-pressed="false">Watched</button>
                 <button class="view-switch" data-history="bookmarks" aria-pressed="false">Bookmarks</button>
               </div>
               <div class="search-box"><span data-icon="search"></span><input id="history-search" type="search" maxlength="200" placeholder="Search history" aria-label="Search history"></div>
@@ -280,11 +308,19 @@
               </select>
               <input class="video-filter" type="search" id="library-tag" list="tag-options" maxlength="100" placeholder="Filter by tag" aria-label="Filter by tag" />
               <datalist id="tag-options"></datalist>
-              <select class="video-filter" id="library-duration" aria-label="Filter by duration"><option value="">Any length</option><optgroup label="Shorter than"><option value="max:30">Under 30 seconds</option><option value="max:60">Under 1 minute</option><option value="max:300">Under 5 minutes</option></optgroup><optgroup label="Longer than"><option value="min:30">Over 30 seconds</option><option value="min:60">Over 1 minute</option><option value="min:300">Over 5 minutes</option><option value="min:600">Over 10 minutes</option><option value="min:1800">Over 30 minutes</option><option value="min:3600">Over 1 hour</option></optgroup></select>
+              <select class="video-filter" id="library-duration" aria-label="Filter by duration"><option value="">Any length</option><optgroup label="Shorter than"><option value="max:30">Under 30 seconds</option><option value="max:60">Under 1 minute</option><option value="max:300">Under 5 minutes</option>
+                <option value="max:600">Under 10 minutes</option><option value="max:900">Under 15 minutes</option>
+                <option value="max:1200">Under 20 minutes</option><option value="max:1800">Under 30 minutes</option>
+                <option value="max:2700">Under 45 minutes</option><option value="max:3600">Under 1 hour</option>
+                <option value="max:5400">Under 90 minutes</option><option value="max:7200">Under 2 hours</option></optgroup><optgroup label="Longer than"><option value="min:30">Over 30 seconds</option><option value="min:60">Over 1 minute</option><option value="min:300">Over 5 minutes</option><option value="min:600">Over 10 minutes</option><option value="min:1800">Over 30 minutes</option><option value="min:3600">Over 1 hour</option></optgroup></select>
             </div>
             <div id="shelf-hint" hidden>
-              <span id="shelf-description"></span>
+              <div id="shelf-description">
+                <span id="shelf-context"></span>
+                <div id="active-filters" role="group" aria-label="Active filters"></div>
+              </div>
               <div class="button-row">
+                <button class="text-button" id="clear-filters" hidden>Clear filters</button>
                 <button class="text-button" id="end-shelf-edit" hidden>Cancel edit</button>
                 <button class="text-button" id="save-shelf"><span data-icon="pin"></span><span id="save-shelf-label">Save smart shelf</span></button>
               </div>
@@ -321,11 +357,29 @@
               <div class="button-row"><button class="secondary" data-scan><span data-icon="scan"></span>Scan library</button><button class="secondary" id="generate-thumbnails-button">Generate missing thumbnails</button><button class="secondary" id="repair-library-button">Repair missing info</button><label class="inline-field">Shorter than <input id="cleanup-threshold" type="number" min="1" max="3600" value="30" /> sec</label><button class="danger-button" id="cleanup-preview-button">Review cleanup</button></div>
             </div>
             <section class="panel table-panel library-subview" id="library-videos-view" role="tabpanel" aria-labelledby="library-tab-all">
-              <div class="section-heading padded"><div><h2 id="library-list-title">In your library</h2><span class="muted" id="library-result-count"></span></div><div class="library-heading-actions"><button class="filter-chip" id="library-tag-filter" type="button" hidden></button><button class="text-button" id="clear-filters" hidden>Clear filters</button><button class="mini-action" id="play-shown" hidden><span data-icon="play"></span> Play shown</button><button class="mini-action" data-shuffle="videos" aria-label="Shuffle shown videos" title="Shuffle shown videos" hidden><span data-icon="shuffle"></span></button><button class="mini-action" id="select-visible-button" type="button">Select shown</button><div class="video-layout-switcher" role="group" aria-label="Video display"><button class="video-layout-button" type="button" data-video-layout="list" aria-pressed="false" title="Compact list"><span data-icon="list"></span><span>Compact</span></button><button class="video-layout-button active" type="button" data-video-layout="grid" aria-pressed="true" title="Large thumbnails"><span data-icon="grid"></span><span>Large</span></button></div></div></div>
+              <div class="section-heading padded">
+                <div class="library-results">
+                  <h2 id="library-list-title">In your library</h2>
+                  <span class="muted" id="library-result-count" role="status"></span>
+                </div>
+                <div class="library-heading-actions">
+                  <button class="mini-action" id="play-shown" hidden><span data-icon="play"></span>Play shown</button>
+                  <button class="mini-action" data-shuffle="videos" aria-label="Shuffle shown videos" title="Shuffle shown videos" hidden><span data-icon="shuffle"></span></button>
+                  <button class="mini-action" id="library-mix" data-mix aria-haspopup="dialog" hidden><span data-icon="clock"></span>Make a mix</button>
+                  <button class="mini-action" id="select-visible-button" type="button">Select shown</button>
+                </div>
+                <div class="video-layout-switcher" role="group" aria-label="Video display">
+                  <button class="video-layout-button" type="button" data-video-layout="list" aria-pressed="false" title="Compact list"><span data-icon="list"></span><span>Compact</span></button>
+                  <button class="video-layout-button active" type="button" data-video-layout="grid" aria-pressed="true" title="Large thumbnails"><span data-icon="grid"></span><span>Large</span></button>
+                </div>
+              </div>
               <div class="pagination pagination-top" id="library-pagination-top" data-pagination="library"></div>
               <div class="bulk-actions" id="bulk-actions" role="group" aria-label="Selection actions" hidden>
-                <strong aria-live="polite"><span id="selected-count">0</span> selected<small id="selection-duration"></small></strong>
-                <button class="mini-action" id="bulk-play" aria-label="Play selected" title="Play selected in library order"><span data-icon="play"></span><span>Play</span></button>
+                <div class="selection-info">
+                  <strong aria-live="polite"><span id="selected-count">0</span> selected<small id="selection-duration"></small><small id="selected-away"></small></strong>
+                  <button id="review-selection" class="text-button" aria-label="Review selection" aria-haspopup="dialog">Review</button>
+                </div>
+                <button class="mini-action" id="bulk-play" aria-label="Play selected" title="Play in selection order"><span data-icon="play"></span><span>Play</span></button>
                 <button class="mini-action" id="bulk-later" aria-label="Watch later" title="Watch later"><span data-icon="later"></span><span>Watch later</span></button>
                 <button class="mini-action" id="bulk-tags" aria-label="Edit tags" title="Edit tags"><span data-icon="tag"></span><span>Edit tags</span></button>
                 <button class="mini-action" id="bulk-collect" aria-label="Add to collection" title="Add to collection"><span data-icon="stack"></span><span>Add to collection</span></button>
@@ -394,15 +448,18 @@
 
           <section class="view" data-page="new-videos">
             <div class="page-lead">
-              <div><p>Choose videos from your subscriptions. Finished downloads move to Library.</p></div>
+              <div><p>Select videos across pages and searches, then review them together.</p></div>
               <button class="primary" id="check-all-sources-button"><span data-icon="refresh"></span>Check all sources</button>
             </div>
-            <div class="panel toolbar" aria-label="Filter new videos">
-              <div class="search-box"><span data-icon="search"></span><input id="new-videos-search" type="search" aria-label="Search new videos" maxlength="200" placeholder="Search title, creator, or video ID" /></div>
-              <select id="new-videos-status" aria-label="Filter new videos by status"><option value="">All pending states</option><option value="discovered">Discovered</option><option value="queued">Queued</option><option value="downloading">Downloading</option><option value="failed">Failed</option></select>
-              <select id="new-videos-creator" aria-label="Filter new videos by creator"><option value="">All creators</option></select>
-              <select id="new-videos-duration" aria-label="Filter new videos by duration"><option value="">Any length</option><optgroup label="Shorter than"><option value="max:30">Under 30 seconds</option><option value="max:60">Under 1 minute</option><option value="max:300">Under 5 minutes</option></optgroup><optgroup label="Longer than"><option value="min:30">Over 30 seconds</option><option value="min:60">Over 1 minute</option><option value="min:300">Over 5 minutes</option><option value="min:600">Over 10 minutes</option><option value="min:1800">Over 30 minutes</option><option value="min:3600">Over 1 hour</option></optgroup></select>
-              <select id="new-videos-sort" aria-label="Sort new videos"><option value="newest" selected>Upload date: newest</option><option value="oldest">Upload date: oldest</option><option value="shortest">Shortest first</option><option value="longest">Longest first</option><option value="creator">Creator</option><option value="title">Title</option></select>
+            <div class="panel toolbar" id="inbox-tools" role="group" aria-label="Filter new videos">
+              <div class="search-box"><span data-icon="search"></span><input id="new-videos-search" type="search" aria-label="Search new videos" maxlength="200" placeholder="Title, creator or video ID" /></div>
+              <button class="icon-button" id="toggle-inbox-filters" aria-label="Filter and sort new videos" aria-controls="inbox-filters" aria-expanded="false"><span data-icon="sliders"></span></button>
+              <div id="inbox-filters">
+                <select id="new-videos-status" aria-label="Filter new videos by status"><option value="">All pending states</option><option value="discovered">Discovered</option><option value="queued">Queued</option><option value="downloading">Downloading</option><option value="failed">Failed</option></select>
+                <select id="new-videos-creator" aria-label="Filter new videos by creator"><option value="">All creators</option></select>
+                <select id="new-videos-duration" aria-label="Filter new videos by duration"><option value="">Any length</option><optgroup label="Shorter than"><option value="max:30">Under 30 seconds</option><option value="max:60">Under 1 minute</option><option value="max:300">Under 5 minutes</option></optgroup><optgroup label="Longer than"><option value="min:30">Over 30 seconds</option><option value="min:60">Over 1 minute</option><option value="min:300">Over 5 minutes</option><option value="min:600">Over 10 minutes</option><option value="min:1800">Over 30 minutes</option><option value="min:3600">Over 1 hour</option></optgroup></select>
+                <select id="new-videos-sort" aria-label="Sort new videos"><option value="newest" selected>Upload date: newest</option><option value="oldest">Upload date: oldest</option><option value="shortest">Shortest first</option><option value="longest">Longest first</option><option value="creator">Creator</option><option value="title">Title</option></select>
+              </div>
             </div>
             <section class="panel inbox-panel">
               <div class="section-heading padded">
@@ -413,9 +470,11 @@
                 </div>
               </div>
               <div id="inbox-actions" hidden>
-                <strong id="inbox-count" aria-live="polite"></strong>
-                <button class="primary" id="download-selected"><span data-icon="import"></span>Download selected</button>
-                <button class="text-button" id="clear-inbox">Clear</button>
+                <div class="inbox-summary" aria-live="polite" aria-atomic="true">
+                  <strong id="inbox-count"></strong><small id="inbox-context"></small>
+                </div>
+                <button class="primary" id="download-selected" aria-haspopup="dialog"><span data-icon="list"></span><span>Review<span class="review-label"> downloads</span></span></button>
+                <button class="icon-button" id="clear-inbox" aria-label="Clear all selections" title="Clear all selections"><span data-icon="close"></span></button>
               </div>
               <div class="pagination pagination-top" id="new-videos-pagination-top" data-pagination="newVideos"></div>
               <div class="video-card-grid inbox-video-grid" id="new-videos-grid"></div>
@@ -466,11 +525,12 @@
             </section>
             <section class="panel table-panel download-activity-panel">
               <div class="section-heading padded"><div><p class="eyebrow">Video transfers by creator</p><h2>Download activity</h2></div><span class="live-badge" id="activity-live-badge"><i></i><span>Live</span></span></div>
-              <div class="download-activity-summary" id="download-activity-summary">Loading video download status…</div>
+              <div class="download-activity-summary" id="download-activity-summary" role="group" aria-label="Filter by status across all downloads">Loading video download status…</div>
               <div class="personal-tools transfer-tools">
                 <div class="search-box"><span data-icon="search"></span><input id="transfer-search" type="search" maxlength="200" placeholder="Find a video or creator" aria-label="Search downloads"></div>
                 <select id="transfer-status" aria-label="Filter downloads">
                   <option value="">All downloads</option><option value="active">In progress or waiting</option>
+                  <option value="running">Downloading</option><option value="queued">Waiting</option>
                   <option value="completed">Completed</option><option value="failed">Failed</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
@@ -541,6 +601,7 @@
         <nav class="phone-tabs" aria-label="Quick navigation">
           <button data-go="dashboard"><span data-icon="home"></span>Home</button>
           <button data-go="library"><span data-icon="library"></span>Library</button>
+          <button data-go="music"><span data-icon="music"></span>Music</button>
           <button data-go="my-collections"><span data-icon="stack"></span>Collections</button>
           <button data-go="watch-later"><span data-icon="later"></span>Later</button>
           <button data-go="jobs"><span data-icon="activity"></span>Activity</button>
@@ -581,9 +642,18 @@
         <button class="icon-button modal-close" id="search-close" aria-label="Close search"><span data-icon="close"></span></button>
         <h2 id="search-title">Search library</h2>
         <form id="global-search-form">
-          <div class="search-box"><span data-icon="search"></span><input id="global-search" type="search" maxlength="200" aria-label="Search library" placeholder="Videos, creators, collections, tags, bookmarks…" autocomplete="off" /></div>
-          <div id="search-results" aria-live="polite"></div>
-          <button class="secondary" type="submit">See all matching titles <span data-icon="arrow"></span></button>
+          <div class="search-box">
+            <span data-icon="search"></span>
+            <input id="global-search" type="search" maxlength="200" aria-label="Search library" aria-controls="search-results" placeholder="Titles, creators, tags, bookmarks…" autocomplete="off" enterkeyhint="search" />
+            <button type="button" class="icon-button" id="search-clear" aria-label="Clear search" hidden><span data-icon="close"></span></button>
+          </div>
+          <div id="search-groups" role="group" aria-label="Filter suggestions" hidden></div>
+          <div id="search-status" class="sr-only" role="status"></div>
+          <div id="search-results"></div>
+          <div class="search-footer">
+            <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Browse <kbd>Enter</kbd> Open <kbd>Esc</kbd> Close</span>
+            <button class="secondary" id="search-submit" type="submit"><span>Browse library</span> <span data-icon="arrow"></span></button>
+          </div>
         </form>
       </section>
     </div>
@@ -616,20 +686,65 @@
           </div>
           <button type="button" class="icon-button" id="exit-caption-fullscreen" aria-label="Exit full screen"><span data-icon="expand"></span></button>
         </div>
-        <div class="watch-bar">
-          <button class="secondary" id="bookmark-now" aria-label="Bookmark this moment" title="Bookmark this moment (B)"><span data-icon="bookmark"></span><span>Bookmark</span></button>
-          <select id="playback-speed" aria-label="Playback speed">
-            <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option>
-            <option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
-          </select>
-          <button class="icon-button" id="watch-tracks" aria-label="Audio, subtitles and sync" title="Audio, subtitles and sync" aria-controls="pane-captions"><span data-icon="cc"></span></button>
-          <button class="icon-button" id="caption-fullscreen" aria-label="Full screen with subtitles" title="Full screen with subtitles (F)" hidden><span data-icon="expand"></span></button>
-          <button class="icon-button" id="watch-cover" aria-label="Choose cover from current frame" title="Choose cover from current frame" disabled><span data-icon="photo"></span></button>
-          <button class="icon-button" id="watch-link" aria-label="Copy link at current time" title="Copy link at current time"><span data-icon="link"></span></button>
-          <button class="icon-button" id="watch-pip" aria-label="Picture in picture" title="Picture in picture" hidden><span data-icon="pip"></span></button>
-          <button class="icon-button" id="watch-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><span data-icon="keys"></span></button>
-          <button class="icon-button" id="minimize-player" title="Mini player (I)" aria-label="Minimize player"><span data-icon="mini"></span></button>
-          <button class="secondary" id="watch-panel-toggle" aria-expanded="true" aria-controls="watch-side" aria-label="Show or hide player panel"><span data-icon="panel"></span><span>Panel</span></button>
+        <div id="music-player-bar" role="group" aria-label="Music playback" hidden>
+          <div class="music-player-song">
+            <button type="button" id="music-player-expand" title="Expand music player (I)">
+              <span class="sr-only" id="music-player-action">Expand music player</span>
+              <span class="music-player-cover"><span data-icon="album"></span><img id="music-player-image" alt=""></span>
+              <span class="music-player-text"><strong id="music-player-title"></strong><small id="music-player-artist"></small></span>
+            </button>
+            <button type="button" id="music-player-like" aria-label="Like track" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.8 13A5.7 5.7 0 1 1 12 5a5.7 5.7 0 1 1 8.2 8Z"/></svg>
+            </button>
+          </div>
+          <div class="music-player-transport">
+            <div class="music-player-buttons">
+              <button type="button" id="music-player-shuffle" aria-label="Shuffle" aria-pressed="false" title="Shuffle"><span data-icon="shuffle"></span></button>
+              <button type="button" id="music-player-previous" aria-label="Previous track" title="Previous track"><span data-icon="next"></span></button>
+              <button type="button" id="music-player-toggle" aria-label="Play" title="Play"><span data-icon="play"></span></button>
+              <button type="button" id="music-player-next" aria-label="Next track" title="Next track"><span data-icon="next"></span></button>
+              <button type="button" id="music-player-repeat" aria-label="Repeat off" aria-pressed="false" title="Repeat off">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 2 4 4-4 4M19 6H8a5 5 0 0 0-5 5v1m6 10-4-4 4-4M5 18h11a5 5 0 0 0 5-5v-1"/></svg>
+              </button>
+            </div>
+            <div class="music-player-timeline">
+              <span id="music-player-time">0:00</span>
+              <input type="range" id="music-player-seek" aria-label="Track position" min="0" max="1" step="0.1" value="0" disabled>
+              <span id="music-player-duration">–:––</span>
+            </div>
+          </div>
+          <div class="music-player-tools">
+            <button type="button" id="music-player-queue" aria-label="Open queue" aria-controls="watch-side" title="Open queue"><span data-icon="list"></span></button>
+            <button type="button" id="music-player-mute" aria-label="Mute" title="Mute">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="volume-on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="volume-off" d="m16 9 6 6m-6 0 6-6"/></svg>
+            </button>
+            <input id="music-player-volume" type="range" aria-label="Volume" min="0" max="1" value="1" step="0.01">
+            <button type="button" id="music-player-close" aria-label="Close music player" title="Close music player"><span data-icon="close"></span></button>
+          </div>
+        </div>
+        <div class="watch-bar" role="group" aria-label="Playback controls">
+          <div class="watch-transport">
+            <button type="button" class="icon-button" id="watch-back" aria-label="Back 10 seconds" aria-keyshortcuts="J" title="Back 10 seconds (J)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4 10a9 9 0 1 1 0 6"/><path d="M8 13l1.5-1v5M13 14a1.8 1.8 0 0 1 3.6 0v1a1.8 1.8 0 0 1-3.6 0z"/></svg>
+            </button>
+            <button type="button" class="icon-button" id="watch-forward" aria-label="Forward 10 seconds" aria-keyshortcuts="L" title="Forward 10 seconds (L)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M20 10a9 9 0 1 0 0 6"/><path d="M7 13l1.5-1v5M12 14a1.8 1.8 0 0 1 3.6 0v1a1.8 1.8 0 0 1-3.6 0z"/></svg>
+            </button>
+            <select id="playback-speed" aria-label="Playback speed">
+              <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+            </select>
+            <button class="icon-button" id="watch-tracks" aria-label="Audio, subtitles and sync" title="Audio, subtitles and sync" aria-controls="pane-captions"><span data-icon="cc"></span></button>
+            <button class="icon-button" id="caption-fullscreen" aria-label="Full screen with subtitles" title="Full screen with subtitles (F)" hidden><span data-icon="expand"></span></button>
+            <button class="icon-button" id="watch-pip" aria-label="Picture in picture" title="Picture in picture" hidden><span data-icon="pip"></span></button>
+            <button class="icon-button" id="minimize-player" title="Mini player (I)" aria-keyshortcuts="I" aria-label="Minimize player"><span data-icon="mini"></span></button>
+          </div>
+          <div class="watch-tools">
+            <button class="secondary" id="bookmark-now" aria-label="Bookmark this moment" aria-keyshortcuts="B" title="Bookmark this moment (B)"><span data-icon="bookmark"></span><span>Bookmark</span></button>
+            <button class="secondary" id="watch-sleep" aria-haspopup="dialog" aria-keyshortcuts="T" title="Sleep timer (T)"><span data-icon="clock"></span><span id="sleep-label">Sleep timer</span></button>
+            <button class="secondary" id="watch-queue" aria-controls="player-next player-queue" aria-keyshortcuts="Q" title="Jump to queue (Q)" hidden><span data-icon="list"></span>Queue <span id="queue-count"></span></button>
+            <button class="secondary" id="watch-panel-toggle" aria-expanded="true" aria-controls="watch-side" aria-label="Show or hide player panel"><span data-icon="panel"></span><span>Panel</span></button>
+          </div>
         </div>
         <section id="media-panel" aria-label="Media info" hidden>
           <div class="media-header"><strong id="media-label">Original file</strong>
@@ -646,8 +761,17 @@
             <a class="secondary" id="save-original" download>Save original file</a>
           </div>
         </section>
-        <button class="eyebrow creator-link" id="player-creator" type="button">Creator</button>
-        <h2 id="player-title">Video</h2>
+        <div class="watch-heading">
+          <div>
+            <button class="eyebrow creator-link" id="player-creator" type="button">Creator</button>
+            <h2 id="player-title">Video</h2>
+          </div>
+          <div class="watch-options">
+            <button class="icon-button" id="watch-link" aria-label="Copy link at current time" title="Copy link at current time"><span data-icon="link"></span></button>
+            <button class="icon-button" id="watch-cover" aria-label="Choose cover from current frame" title="Choose cover from current frame" disabled><span data-icon="photo"></span></button>
+            <button class="icon-button" id="watch-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-haspopup="dialog"><span data-icon="keys"></span></button>
+          </div>
+        </div>
         <div class="player-meta"><span id="player-duration">Unknown length</span>
           <button type="button" id="media-info" aria-expanded="false" aria-controls="media-panel">Media info</button>
           <a id="player-origin" href="#" target="_blank" rel="noopener noreferrer">Open original ↗</a></div>
@@ -655,6 +779,7 @@
           <button class="secondary favorite-action labeled" id="player-favorite-button" type="button"><span data-icon="star"></span><span>Favorite</span></button>
           <span id="player-later"></span>
           <button class="secondary" id="player-collect"><span data-icon="stack"></span>Collections</button>
+          <button class="secondary" id="music-player-add" type="button" aria-haspopup="dialog" hidden><span data-icon="plus"></span>Add to playlist</button>
           <button class="secondary" id="player-watched"></button>
           <button class="secondary" id="player-restart"><span data-icon="refresh"></span>Start over</button>
           <details class="file-actions">
@@ -722,7 +847,12 @@
               <div id="transcript"></div>
             </div>
           </div>
+        <p id="music-queue-empty" tabindex="-1" hidden>Your queue is empty. Add another track from Music.</p>
         <div class="player-next" id="player-next" hidden>
+          <div class="queue-overview">
+            <strong id="queue-duration"></strong>
+            <button type="button" class="text-button" id="clear-queue">Clear queue</button>
+          </div>
           <div class="next-line"><button id="next-video"></button>
             <button type="button" class="icon-button" data-queue-drop="1" title="Remove next video" aria-label="Remove next video from queue"><span data-icon="close"></span></button>
           </div>
@@ -730,6 +860,10 @@
             <label class="check-row"><input type="checkbox" id="autoplay" />Autoplay next</label>
             <button type="button" class="text-button" id="save-queue">Save queue</button>
           </div>
+        </div>
+        <div id="queue-edit" hidden>
+          <span id="queue-change" role="status"></span>
+          <button type="button" class="text-button" id="undo-queue">Undo</button>
         </div>
         <div id="player-queue"></div>
         <section id="watch-related" hidden></section>
@@ -796,6 +930,9 @@
     <datalist id="page-size-options"><option value="12"></option><option value="25"></option><option value="30"></option><option value="50"></option><option value="100"></option><option value="200"></option><option value="500"></option></datalist>
     <!-- DWNSHELF_PLUGIN_DATA -->
     <script src="/static/library.js" defer></script>
+    <script src="/static/search.js" defer></script>
+    <script src="/static/mix.js" defer></script>
+    <script src="/static/selection.js" defer></script>
     <script src="/static/catalog.js" defer></script>
     <script src="/static/watch.js" defer></script>
     <script src="/static/track-preferences.js" defer></script>
@@ -808,6 +945,11 @@
     <script src="/static/series.js" defer></script>
     <script src="/static/inbox.js" defer></script>
     <script src="/static/tv.js" defer></script>
+    <script src="/static/music.js" defer></script>
+    <script src="/static/music-editor.js" defer></script>
+    <script src="/static/music-import.js" defer></script>
+    <script src="/static/music-player.js" defer></script>
+    <script src="/static/music-resume.js" defer></script>
     <script src="/static/app.js" defer></script>
   </body>
 </html>

@@ -1,6 +1,8 @@
 const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
 
 const icons = {
+  music: '<svg viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="16" rx="3" ry="3"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 21 3.6 12.5C-1 7.1 6 0 11.2 5.3l.8.8.8-.8C18 0 25 7.1 20.4 12.5Z"/></svg>',
   album: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2"/><path d="M5.5 12A6.5 6.5 0 0112 5.5M18.5 12a6.5 6.5 0 01-6.5 6.5"/></svg>',
   tv: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 18v3"/></svg>',
   mini: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 12h6v5h-6zM6 7l4 4m0-4v4H6"/></svg>',
@@ -89,6 +91,7 @@ try {
   storedVideoLayout = localStorage.getItem('dwnshelf.videoLayout') || 'grid';
 } catch (_) { /* storage unavailable */ }
 const paginationDefaults = { library: 30, favorites: 30, newVideos: 30, later: 30, history: 30, creators: 24, series: 24, albums: 24, tags: 50, sources: 24, notifications: 25, jobs: 100, transfers: 25 };
+paginationDefaults.music = 50;
 collectionPlugins.forEach((plugin) => { paginationDefaults[plugin.view_id] = Number(plugin.page_size) || 24; });
 const pagination = Object.fromEntries(Object.entries(paginationDefaults).map(([key, fallback]) => {
   let size = fallback;
@@ -100,12 +103,13 @@ const pagination = Object.fromEntries(Object.entries(paginationDefaults).map(([k
 }));
 const state = {
   stats: {}, health: {}, videos: [], favorites: [], newVideos: [], recentVideos: [], sources: [], pluginSources: {}, notifications: [], creators: [], tags: [], jobs: [], recentJobs: [], downloadJobs: [], downloadJobStatusCounts: {}, settings: {},
-  importText: '', previewCount: 0, settingsDirty: false, settingsRevision: 0, selected: new Set(), currentVideo: null, mergeSourceId: null,
+  importText: '', previewCount: 0, settingsDirty: false, settingsRevision: 0, selected: new Map(), currentVideo: null, mergeSourceId: null,
   libraryMode: libraryModes.has(storedLibraryMode) ? storedLibraryMode : 'all',
   videoLayout: videoLayouts.has(storedVideoLayout) ? storedVideoLayout : 'grid',
   includeNotDownloaded: false, creatorId: null, collectionId: null, sourceId: null, sourceTitle: '',
   later: [], homeLater: [], historyItems: [], pinned: [], smartItems: [], shelves: [],
-  filterLater: false, filterFavorite: false, bookmarks: false, editShelfId: null,
+  filterLater: false, filterFavorite: false, editShelfId: null, historyTab: 'played',
+  get bookmarks() { return this.historyTab === 'bookmarks'; },
   homeLayout: null, homeCollections: [], collections: [], continuing: [], starred: [], searchResults: [], featuredId: null,
   nextEpisodes: [], seriesId: null, season: null, seriesPage: null, episodes: [],
   albumId: null, albumPage: null, albumTracks: [],
@@ -127,10 +131,11 @@ let previewSerial = 0;
 const pageCopy = {
   dashboard: 'Overview', tv: 'TV mode', library: 'Library', 'watch-later': 'Watch later', history: 'History', 'my-collections': 'Collections', favorites: 'Favorites',
   'new-videos': 'New videos', sources: 'Sources', jobs: 'Activity',
-  notifications: 'Notifications', settings: 'Settings',
+  notifications: 'Notifications', settings: 'Settings', music: 'Music',
 };
 collectionPlugins.forEach((plugin) => { pageCopy[plugin.view_id] = plugin.title; });
 const paginationViewKeys = { 'watch-later': 'later', history: 'history', favorites: 'favorites', 'new-videos': 'newVideos', sources: 'sources', notifications: 'notifications', jobs: 'jobs' };
+paginationViewKeys.music = 'music';
 collectionPlugins.forEach((plugin) => { paginationViewKeys[plugin.view_id] = plugin.view_id; });
 const formatBytes = (bytes) => {
   if (bytes == null || !Number.isFinite(Number(bytes))) return '—';
@@ -204,8 +209,6 @@ function renderPagination(key) {
 
 function resetPage(key) {
   state.pagination[key].page = 1;
-  if (key === 'library') state.selected.clear();
-  if (key === 'newVideos') clearInboxSelection();
 }
 
 function paginationKeyForView(name) {
@@ -224,6 +227,7 @@ function readRoute() {
 }
 
 function restorePaginationFromRoute(route) {
+  if (route.name === 'music') music.restore(route.params);
   if (route.name === 'library') {
     // A Library link without a mode can still carry creator, source or tag filters.
     const mode = route.params.get('mode');
@@ -236,11 +240,15 @@ function restorePaginationFromRoute(route) {
     const album = route.params.get('album');
     state.albumId = mode === 'albums' && /^[a-f0-9]{24}$/.test(album) ? album : null;
     if (state.libraryMode === 'all') applyLibraryFilters(route.params);
+    else state.selected.clear();
   }
   if (route.name === 'my-collections') byId('collection-search').value = (route.params.get('q') || '').slice(0, 200);
   if (route.name === 'history' || route.name === 'watch-later') {
     byId(route.name === 'history' ? 'history-search' : 'later-search').value = (route.params.get('q') || '').slice(0, 200);
-    if (route.name === 'history') state.bookmarks = route.params.get('tab') === 'bookmarks';
+    if (route.name === 'history') {
+      const tab = route.params.get('tab');
+      state.historyTab = ['bookmarks', 'in_progress', 'watched'].includes(tab) ? tab : 'played';
+    }
   }
   if (route.name === 'favorites') byId('favorites-search').value = (route.params.get('q') || '').slice(0, 200);
   if (route.name === 'jobs') {
@@ -266,6 +274,7 @@ function restorePaginationFromRoute(route) {
 
 function viewUrl(name) {
   const params = new URLSearchParams(); const key = paginationKeyForView(name);
+  if (name === 'music') music.save(params);
   if (name === 'library') {
     params.set('mode', state.libraryMode);
     if (state.libraryMode === 'all') saveLibraryFilters(params);
@@ -276,7 +285,7 @@ function viewUrl(name) {
   if (name === 'history' || name === 'watch-later') {
     const query = byId(name === 'history' ? 'history-search' : 'later-search').value;
     if (query) params.set('q', query);
-    if (name === 'history' && state.bookmarks) params.set('tab', 'bookmarks');
+    if (name === 'history' && state.historyTab !== 'played') params.set('tab', state.historyTab);
   }
   if (name === 'favorites' && byId('favorites-search').value) params.set('q', byId('favorites-search').value);
   if (name === 'jobs') {
@@ -307,7 +316,7 @@ function syncViewUrl(mode = 'replace', name = currentView()) {
 }
 
 function updatePagination(key) {
-  if (key === 'library') state.selected.clear();
+  if (key === 'music') window.scrollTo(0, 0);
   if (paginationKeyForView(currentView()) === key || key === 'transfers') syncViewUrl('push');
   const topPager = document.querySelector(`[data-pagination="${key}"].pagination-top`);
   if (topPager) topPager.scrollIntoView({ block: 'start' });
@@ -329,7 +338,7 @@ async function api(path, options = {}) {
     }
     let detail = `Request failed (${response.status})`;
     try { const value = await response.json(); detail = Array.isArray(value.detail) ? value.detail.map((item) => item.msg || 'Invalid value').join('; ') : value.detail || detail; } catch (_) { /* no JSON */ }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), { status: response.status });
   }
   return response.json();
 }
@@ -354,11 +363,19 @@ function showView(name, { updateUrl = true } = {}) {
     else item.removeAttribute('aria-current');
   });
   document.querySelector('#page-title').textContent = pageCopy[name];
+  const addLabel = name === 'music' ? 'Add music' : 'Add source';
+  byId('top-add-button').setAttribute('aria-label', addLabel);
+  byId('top-add-button').querySelector('.top-add-label').textContent = addLabel;
+  if (previous === 'music' && name !== previous) music.leave();
   byId('customize-home').hidden = name !== 'dashboard' || !state.homeLayout;
   tvMode.activate(name === 'tv');
   byId('open-tv').hidden = name !== 'dashboard' || !state.stats.available;
   if (!state.currentVideo || isMiniPlayer()) document.title = `${pageCopy[name]} — ${window.dwnshelfSite.name}`;
   closeSidebar();
+  if (previous === 'library' && previous !== name) {
+    state.selected.clear();
+    updateBulkBar();
+  }
   if (previous === 'new-videos' && previous !== name) clearInboxSelection();
   if (previous !== name) window.scrollTo(0, 0);
   if (updateUrl) syncViewUrl('push', name);
@@ -628,7 +645,14 @@ function rowActions(video) {
 
 function updateBulkBar() {
   const availableIds = new Set(state.videos.filter((video) => video.status === 'available').map((video) => Number(video.id)));
-  state.selected.forEach((id) => { if (!availableIds.has(id)) state.selected.delete(id); });
+  const shown = new Map(state.videos.map(item => [item.id, item]));
+  let away = 0;
+  state.selected.forEach((item, id) => {
+    if (!shown.has(id)) away++;
+    else if (!availableIds.has(id)) state.selected.delete(id);
+    else state.selected.set(id, shown.get(id));
+  });
+  byId('selected-away').textContent = away ? ` · ${away} off page` : '';
   const count = state.selected.size; document.querySelector('#bulk-actions').hidden = count === 0;
   document.querySelector('#selected-count').textContent = count.toLocaleString();
   updateSelectionActions(count);
@@ -642,7 +666,6 @@ function renderLibrary() {
   document.querySelector('#library-result-count').textContent = `${state.pagination.library.total.toLocaleString()} result${state.pagination.library.total === 1 ? '' : 's'}`;
   const creatorId = document.querySelector('#library-creator').value; const creator = state.creators.find((item) => String(item.id) === creatorId);
   document.querySelector('#library-list-title').textContent = state.selectedTag ? `Tagged “${state.selectedTag}”` : creator ? creator.name : state.includeNotDownloaded ? 'All titles' : byId('library-format').value === 'audio' ? 'Audio files' : 'In your library';
-  const tagFilter = document.querySelector('#library-tag-filter'); tagFilter.hidden = !state.selectedTag; tagFilter.textContent = state.selectedTag ? `#${state.selectedTag}  ×` : '';
   empty.hidden = state.videos.length !== 0;
   renderLibraryContext();
   const grid = state.videoLayout === 'grid';
@@ -721,7 +744,9 @@ function renderLibraryMode() {
 }
 
 function setLibraryMode(mode) {
-  if (!libraryModes.has(mode)) return; const input = document.querySelector('#library-search'); state.librarySearch[state.libraryMode] = input.value;
+  if (!libraryModes.has(mode) || (mode === 'all' && state.libraryMode === mode)) return;
+  const input = document.querySelector('#library-search');
+  state.librarySearch[state.libraryMode] = input.value;
   if (state.seriesId) { state.seriesId = null; state.season = null; state.librarySearch.series = ''; resetPage('series'); }
   if (state.albumId) { state.albumId = null; state.librarySearch.albums = ''; resetPage('albums'); }
   state.libraryMode = mode; state.selected.clear(); input.value = state.librarySearch[mode];
@@ -885,13 +910,23 @@ function renderDownloadActivity() {
   const target = document.querySelector('#download-creator-groups');
   if (!target) return;
   const empty = document.querySelector('#download-activity-empty'); const summary = document.querySelector('#download-activity-summary');
-  const counts = state.downloadJobStatusCounts; const running = Number(counts.running || 0); const queued = Number(counts.queued || 0); const completed = Number(counts.completed || 0); const failed = Number(counts.failed || 0);
+  const counts = state.downloadJobStatusCounts;
+  const selected = byId('transfer-status').value;
   const shown = state.downloadJobs.length;
   const filtered = Boolean(byId('transfer-status').value || byId('transfer-search').value.trim());
   empty.querySelector('h3').textContent = filtered ? 'No matching downloads' : 'No video downloads yet';
   empty.querySelector('p').textContent = filtered ? 'Try another search or download status.' : 'Downloads will appear here under their creator.';
   renderPagination('transfers');
-  summary.innerHTML = `<span><strong>${Number(state.stats.available || 0).toLocaleString()}</strong> in library</span><span><strong>${running.toLocaleString()}</strong> downloading</span><span><strong>${queued.toLocaleString()}</strong> waiting</span><span><strong>${completed.toLocaleString()}</strong> downloaded by queue</span>${failed ? `<span class="download-summary-failed"><strong>${failed.toLocaleString()}</strong> failed</span>` : ''}`;
+  const statuses = { running: 'Downloading', queued: 'Waiting', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' };
+  const focused = summary.contains(document.activeElement) && document.activeElement.dataset.transferFilter;
+  summary.innerHTML = Object.entries(statuses).map(([key, label]) => {
+    const count = counts[key] || 0;
+    if (key === 'cancelled' && !count && selected !== key) return '';
+    return `<button type="button" data-transfer-filter="${key}" aria-pressed="${selected === key}"
+      title="Filter by ${label.toLowerCase()} · ${count.toLocaleString()} in all downloads">
+      <strong>${count.toLocaleString()}</strong> ${label}</button>`;
+  }).join('');
+  if (focused) summary.querySelector(`[data-transfer-filter="${focused}"]`)?.focus({ preventScroll: true });
   empty.hidden = shown !== 0; target.hidden = shown === 0;
   const groups = new Map();
   state.downloadJobs.forEach((job) => {
@@ -977,8 +1012,13 @@ async function refresh(options = {}) {
   const controller = new AbortController(); const now = Date.now(); const requests = [];
   refreshController = controller; refreshView = view;
   const collectionPlugin = collectionPlugins.find((plugin) => plugin.view_id === view);
-  const request = (key, path, pageKey = null) => requests.push([key, (async () => {
-    let response = await api(path, { signal: controller.signal });
+  const request = (key, path, pageKey = null, missing = null) => requests.push([key, (async () => {
+    let response;
+    try { response = await api(path, { signal: controller.signal }); }
+    catch (error) {
+      if (missing && error.status === 404) return missing;
+      throw error;
+    }
     if (pageKey && !controller.signal.aborted) {
       const pager = state.pagination[pageKey];
       const lastPage = Math.max(1, Math.ceil(response.total / pager.size));
@@ -1002,6 +1042,8 @@ async function refresh(options = {}) {
   if (view === 'dashboard') {
     request('home', '/api/home');
     request('recentJobs', '/api/jobs?active_first=true&limit=5');
+  } else if (view === 'music') {
+    music.request(request);
   } else if (view === 'my-collections') {
     request('collections', '/api/collections');
     request('shelves', '/api/shelves');
@@ -1012,7 +1054,7 @@ async function refresh(options = {}) {
     const params = paginatedQuery('history', { q: byId('history-search').value });
     if (!state.bookmarks) {
       params.set('status', 'available');
-      params.set('watch_state', 'history');
+      params.set('watch_state', state.historyTab === 'played' ? 'history' : state.historyTab);
       params.set('sort', 'played');
     }
     request('historyPage', `/api/${state.bookmarks ? 'bookmarks' : 'videos'}?${params}`, 'history');
@@ -1115,6 +1157,8 @@ async function refresh(options = {}) {
         const jobsChanged = changed('recentJobs', result.recentJobs); state.recentJobs = result.recentJobs;
         if (homeChanged) renderHome();
         if (jobsChanged) renderJobs();
+      } else if (view === 'music') {
+        music.render(result, options);
       } else if (view === 'my-collections') {
         state.shelves = result.shelves;
         const shelfChanged = changed('shelves', result.shelves);
@@ -1158,7 +1202,8 @@ async function refresh(options = {}) {
         const jobsChanged = commitPage('jobs', 'jobs', result.jobPage);
         const downloadsChanged = commitPage('transfers', 'downloadJobs', result.downloadJobPage);
         state.downloadJobStatusCounts = result.downloadJobPage.status_counts || {};
-        if (jobsChanged || downloadsChanged || !options.background) renderJobs();
+        const countsChanged = changed('downloadCounts', state.downloadJobStatusCounts);
+        if (jobsChanged || downloadsChanged || countsChanged || !options.background) renderJobs();
       }
       else if (view === 'settings' && changed('settings', result.settings)) { state.settings = result.settings; if (!state.settingsDirty) renderSettings(); }
 
@@ -1193,11 +1238,13 @@ function syncPlayerAspect() {
   if (portrait) playerFrame.style.setProperty('--media-aspect-ratio', `${player.videoWidth} / ${player.videoHeight}`);
   else playerFrame.style.removeProperty('--media-aspect-ratio');
 }
-function openPlayer(video, queue = [], autoplay = false, start = true, seconds, minimized = false) {
+function openPlayer(video, queue = [], autoplay = false, start = true, seconds, minimized = false, musicMode = false) {
   stopHoverPreview();
+  if (!musicMode) musicPlayer.stop();
   if (playerModal.hidden || (isMiniPlayer() && !minimized)) playerReturnFocus = document.activeElement;
   if (!playerModal.hidden) releasePlayback();
-  if (isMiniPlayer() && !minimized) setMiniPlayer(false, false);
+  if (isMiniPlayer() !== minimized) setMiniPlayer(minimized, false);
+  player.controls = !minimized && !musicMode;
   state.currentVideo = { ...video };
   byId('player-title').textContent = video.title || 'Video';
   const creator = byId('player-creator');
@@ -1218,9 +1265,15 @@ function openPlayer(video, queue = [], autoplay = false, start = true, seconds, 
   playerModal.hidden = false;
   if (!minimized) {
     document.title = `${video.title || 'Video'} — ${window.dwnshelfSite?.name || 'Dwnshelf'}`;
-    player.focus();
+    if ([...document.querySelectorAll('.modal-backdrop:not([hidden])')].at(-1) === playerModal) {
+      if (musicMode) byId('music-player-toggle').focus({ preventScroll: true });
+      else player.focus();
+    }
   }
   startPlayback(video, queue, autoplay, start, seconds);
+  if (musicMode && catalogForm && playerModal.contains(catalogForm.focus) && !catalogForm.focus.getClientRects().length) {
+    catalogForm.focus = byId('music-player-toggle');
+  }
   tvMode.playing(video);
   syncMiniPlayer();
 }
@@ -1248,6 +1301,8 @@ async function toggleFavorite(videoId, button) {
 }
 function closePlayer() {
   if (playerModal.hidden) return;
+  musicPlayer.stop();
+  sleepTimer.clear();
   const mini = isMiniPlayer();
   releasePlayback();
   player.removeAttribute('src');
@@ -1428,6 +1483,15 @@ async function checkAllSources() {
 }
 byId('check-all-sources-button').addEventListener('click', checkAllSources);
 byId('source-sync-all').addEventListener('click', checkAllSources);
+byId('download-activity-summary').addEventListener('click', event => {
+  const button = event.target.closest('[data-transfer-filter]');
+  if (!button) return;
+  const select = byId('transfer-status');
+  select.value = select.value === button.dataset.transferFilter ? '' : button.dataset.transferFilter;
+  resetPage('transfers');
+  syncViewUrl('push');
+  refresh();
+});
 for (const [prefix, page] of [['favorites', 'favorites'], ['transfer', 'transfers']]) {
   let timer;
   const update = (delay) => {
@@ -1466,7 +1530,8 @@ document.querySelector('#retry-inaccessible-button').addEventListener('click', a
 const modal = document.querySelector('#add-modal'); let addModalReturnFocus = null;
 const openModal = () => { addModalReturnFocus = document.activeElement; modal.hidden = false; setTimeout(() => document.querySelector('#modal-source-url').focus(), 20); };
 function closeAddModal() { if (modal.hidden) return; modal.hidden = true; addModalReturnFocus?.focus?.(); addModalReturnFocus = null; }
-['#top-add-button', '#empty-add-button'].forEach((selector) => document.querySelector(selector)?.addEventListener('click', openModal));
+byId('top-add-button').addEventListener('click', () => currentView() === 'music' ? openMusicImport() : openModal());
+byId('empty-add-button')?.addEventListener('click', openModal);
 document.querySelector('#modal-close').addEventListener('click', closeAddModal); modal.addEventListener('click', (event) => { if (event.target === modal) closeAddModal(); });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
@@ -1559,14 +1624,6 @@ document.querySelector('#new-videos-search').addEventListener('input', (event) =
 }));
 ['#new-videos-status', '#new-videos-creator', '#new-videos-duration', '#new-videos-sort'].forEach((selector) => document.querySelector(selector).addEventListener('change', () => { resetPage('newVideos'); syncViewUrl(); refresh(); }));
 document.querySelector('#library-include-not-downloaded').addEventListener('click', () => { state.includeNotDownloaded = !state.includeNotDownloaded; resetPage('library'); renderLibraryMode(); refresh(); });
-byId('library-tag-filter').addEventListener('click', () => {
-  state.selectedTag = '';
-  byId('library-tag').value = '';
-  resetPage('library');
-  syncViewUrl();
-  refresh();
-});
-
 document.addEventListener('pointerover', (event) => {
   const owner = previewOwner(event.target);
   if (!owner || owner.container.contains(event.relatedTarget)) return;
@@ -1621,13 +1678,6 @@ document.addEventListener('change', (event) => {
   const input = event.target.closest('[data-page-number], [data-page-size]'); if (!input) return;
   clearTimeout(paginationInputTimer); applyPaginationInput(input, true);
 });
-
-document.querySelector('#select-visible').addEventListener('change', (event) => { state.videos.filter((video) => video.status === 'available').forEach((video) => { if (event.target.checked) state.selected.add(Number(video.id)); else state.selected.delete(Number(video.id)); }); renderLibrary(); });
-document.querySelector('#select-visible-button').addEventListener('click', () => { const visible = state.videos.filter((video) => video.status === 'available').map((video) => Number(video.id)); const clear = visible.length > 0 && visible.every((id) => state.selected.has(id)); visible.forEach((id) => { if (clear) state.selected.delete(id); else state.selected.add(id); }); renderLibrary(); });
-document.querySelector('#clear-selection-button').addEventListener('click', () => { state.selected.clear(); renderLibrary(); });
-document.querySelector('#bulk-thumbnail-button').addEventListener('click', () => queueRepair([...state.selected], 'none', 'regenerate', 'Thumbnail regeneration queued').catch((error) => toast(error.message, true)));
-document.querySelector('#bulk-duration-button').addEventListener('click', () => queueRepair([...state.selected], 'refresh', 'none', 'Length refresh queued').catch((error) => toast(error.message, true)));
-byId('bulk-delete-button').addEventListener('click', () => reviewMediaDeletion([...state.selected]));
 
 document.querySelector('#cleanup-preview-button').addEventListener('click', async () => {
   const threshold = Number(document.querySelector('#cleanup-threshold').value);
@@ -1694,8 +1744,6 @@ document.addEventListener('click', async (event) => {
   } catch (error) { toast(error.message, true); }
 });
 
-document.addEventListener('click', handleRangeSelection);
-document.addEventListener('change', handleSelectionChange);
 document.addEventListener('load', (event) => { const image = event.target.closest?.('.media-thumb img'); if (!image || image.dataset.previewFrame === 'true') return; image.parentElement.classList.toggle('portrait-media', hasPortraitDimensions(image.naturalWidth, image.naturalHeight)); }, true);
 document.addEventListener('error', (event) => {
   if (event.target.matches?.('.channel-art img, .series-image img, .album-art img, .album-backdrop img, .track-play img')) { event.target.remove(); return; }
@@ -1758,6 +1806,7 @@ setupGroups();
 setupSeries();
 setupSources();
 setupInbox();
+music.setup();
 tvMode.setup();
 const initialRoute = readRoute(); restorePaginationFromRoute(initialRoute);
 showView(initialRoute.name, { updateUrl: false });

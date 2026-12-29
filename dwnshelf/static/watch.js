@@ -41,7 +41,15 @@ function renderChapters() {
   const intro = synopsis ? `<p>${escapeHtml(synopsis)}</p>` : '';
   const cues = chapters.map((chapter) => `<button class="watch-cue" data-seek="${chapter.start_time}">
     <span>${formatDuration(chapter.start_time)}</span><strong>${escapeHtml(chapter.title)}</strong></button>`).join('');
-  panel.innerHTML = intro + cues || '<p>Save a bookmark to jump back to a moment later.</p>';
+  const song = musicPlayer.activeId() && state.currentVideo;
+  const info = song ? [song.year, song.disc > 1 && 'Disc ' + song.disc, song.track && 'Track ' + song.track]
+    .filter(Boolean).join(' · ') : '';
+  const release = song?.artist ? `<div class="playing-release">
+    <button data-playing-view="artist">${icons.users}${escapeHtml(song.artist)}</button>
+    ${song.album_id ? `<button data-playing-view="album">${icons.album}${escapeHtml(song.album_title)}</button>` : ''}
+    ${info ? `<small>${escapeHtml(info)}</small>` : ''}
+  </div>` : '';
+  panel.innerHTML = release + intro + cues || '<p>Save a bookmark to jump back to a moment later.</p>';
   renderSuggestions();
   document.querySelector('[data-panel="chapters"]').textContent = chapters.length ? 'Chapters' : 'About';
   highlightCue();
@@ -49,7 +57,7 @@ function renderChapters() {
 
 function renderSuggestions() {
   const panel = byId('watch-related');
-  const suggestions = watchData?.related?.slice(0, 6) || [];
+  const suggestions = musicPlayer.activeId() ? [] : watchData?.related?.slice(0, 6) || [];
   panel.hidden = !suggestions.length;
   if (panel.hidden) return;
   const queued = new Set(playingSession.queue.map((item) => item.id));
@@ -124,7 +132,7 @@ function editMoment(mark = null) {
       toast(`Bookmark saved at ${time}`);
       handleBookmarkUpdate(id, session);
     },
-    onClose: () => { if (resume && session === playingSession) player.play().catch(() => {}); },
+    onClose: () => { if (resume && session === playingSession && !session.sleepPaused) player.play().catch(() => {}); },
   });
 }
 
@@ -181,33 +189,85 @@ function highlightCue() {
   }
 }
 
-function renderQueue() {
+function updateQueueDuration() {
+  const queue = playingSession?.queue;
+  if (!queue || queue.length < 2) return;
+  const label = queue.length === 2 ? '1 title' : `${queue.length - 1} titles`;
+  let total = 0;
+  for (const item of queue.slice(1)) {
+    const duration = Number(item.playback_duration || item.duration_seconds);
+    if (!duration) { total = 0; break; }
+    const resume = musicPlayer.activeId() ? 0 : item.position_seconds;
+    total += resume > 0 && resume < duration ? duration - resume : duration;
+  }
+  byId('queue-duration').textContent = total ? `${label} · ${formatDuration(total / player.playbackRate)}` : label;
+}
+
+function showQueue() {
+  if (!playingSession || playingSession.queue.length < 2 || document.body.classList.contains('tv-mode')) return;
+  setPanelOpen(true);
+  const list = byId('player-queue').querySelector('details');
+  if (list) list.open = true;
+  byId('next-video').focus({ preventScroll: true });
+  byId('player-next').scrollIntoView({ block: 'start' });
+}
+
+// Keep the last edit reversible until playback advances or the queue changes again.
+function editQueue(index, move = false) {
+  const { queue } = playingSession;
+  const previous = queue.slice();
+  const removed = index ? queue.splice(index, 1) : queue.splice(1);
+  if (!removed.length) return;
+  if (move) queue.splice(1, 0, removed[0]);
+  const message = move ? 'Moved up next' : index ? 'Removed from queue' : 'Queue cleared';
+  const undoPin = move && musicPlayer.pinNext(removed[0]);
+  renderQueue({ previous, message, undoPin });
+  const focus = index && queue.length > index ?
+    document.querySelector(`[data-queue-${move ? 'move' : 'drop'}="${index}"]`) : null;
+  (focus || byId('undo-queue')).focus({ preventScroll: !!focus });
+}
+
+function renderQueue(edit = null, changed = true) {
   const queue = playingSession.queue;
+  playingSession.queueEdit = edit;
+  byId('queue-edit').hidden = !edit;
+  byId('queue-change').textContent = edit?.message || '';
+  byId('watch-queue').hidden = queue.length < 2;
+  byId('queue-count').textContent = queue.length - 1;
+  updateQueueDuration();
   const more = queue.slice(2, playingSession.queueLimit + 2);
   const remaining = queue.length - 2;
   const expanded = byId('player-queue').querySelector('details')?.open;
   byId('player-next').hidden = queue.length < 2;
   const save = byId('save-queue');
   save.disabled = queue.length > 500;
-  save.title = save.disabled ? 'Save up to 500 titles at a time' : 'Save the current title and queue to a collection';
+  const playlist = musicPlayer.activeId() && queue.every(item => item.audio_format);
+  save.textContent = playlist ? 'Save playlist' : 'Save queue';
+  save.title = save.disabled ? 'Save up to 500 titles at a time' : playlist ?
+    'Save the current song and queue as a personal playlist' : 'Save the current title and queue to a collection';
   if (queue.length > 1) {
     const next = queue[1];
-    byId('next-video').innerHTML = `<img alt="" src="${localThumbnailUrl(next)}"><span><small>Up next</small>
+    byId('next-video').innerHTML = `<img data-cover alt="" src="${localThumbnailUrl(next)}"><span><small>Up next</small>
       <strong>${escapeHtml(next.title)}</strong></span>${icons.right}`;
   }
   const target = byId('player-queue');
   target.hidden = !more.length;
   target.innerHTML = more.length ? `<details ${expanded ? 'open' : ''}><summary>${remaining} more in queue</summary>${more.map((item, index) => `
-    <div><button data-queue-play="${index + 2}">${icons.play}${escapeHtml(item.title)}</button>
+    <div><button data-queue-play="${index + 2}">${icons.play}<span>${escapeHtml(item.title)}
+      <small>${escapeHtml([item.artist || item.creator_name, (!musicPlayer.activeId() && timeLeft(item)) || (item.duration_seconds && formatDuration(item.duration_seconds))].filter(Boolean).join(' · '))}</small></span></button>
     <button class="icon-button" data-queue-move="${index + 2}" title="Play next" aria-label="Move ${escapeHtml(item.title)} up next">${icons.pin}</button>
     <button class="icon-button" data-queue-drop="${index + 2}" title="Remove from queue" aria-label="Remove ${escapeHtml(item.title)} from queue">${icons.close}</button></div>`).join('')}
     ${remaining > more.length ? '<button id="show-more-queue">Show more titles</button>' : ''}</details>` : '';
   renderSuggestions();
-  syncMiniPlayer();
+  if (musicPlayer.activeId()) {
+    musicPlayer.sync();
+    if (changed) musicPlayer.queueChanged();
+  } else syncMiniPlayer();
   devicePlayback.update();
 }
 
 function prepareWatch(video) {
+  sleepTimer.update();
   byId('media-info').textContent = 'Media info';
   byId('player-later').innerHTML = laterButton(video, true);
   byId('pane-chapters').textContent = 'Loading details…';
@@ -215,7 +275,7 @@ function prepareWatch(video) {
   byId('bookmark-now').disabled = true;
   byId('watch-cover').disabled = true;
   byId('watch-pip').hidden = !document.pictureInPictureEnabled || !player.requestPictureInPicture;
-  player.playbackRate = Number(byId('playback-speed').value);
+  player.playbackRate = musicPlayer.activeId() ? 1 : Number(byId('playback-speed').value);
   watchRequest = new AbortController();
   watchPane('chapters');
   renderQueue();
@@ -224,28 +284,51 @@ function prepareWatch(video) {
 }
 
 function showWatchShortcuts() {
+  const song = musicPlayer.activeId();
   const keys = [['Space / K', 'Play or pause'], ['J / L', 'Back or forward 10 seconds'],
+    ['0 – 9', 'Jump to 0% through 90%'], song ? ['P', 'Previous track'] : ['[ / ]', 'Slower or faster'],
     ['M', 'Mute or unmute'], ['B', 'Bookmark this moment'], ['C', 'Toggle subtitles'],
-    ['F', 'Full screen'], ['I', 'Mini player'], ['N', 'Play next'], ['?', 'Show shortcuts'], ['Esc', 'Close player']];
+    ...(song ? [] : [['F', 'Full screen']]), ['I', 'Mini player'], ['N', 'Play next'], ['Q', 'Jump to queue'],
+    ['T', 'Sleep timer'], ['?', 'Show shortcuts'], ['Esc', song ? 'Minimize player' : 'Close player']];
   startCatalogForm({
-    title: 'Player shortcuts', copy: 'Available while the player is open.',
+    title: 'Player shortcuts', copy: 'Use these keys in the player when you’re outside a form field.',
     fields: `<div class="key-guide">${keys.map(([key, action]) => `<div><span>${action}</span><kbd>${key}</kbd></div>`).join('')}</div>`,
     submit: 'Done', action: async () => {},
   });
 }
 
+function seekPlayer(seconds) {
+  if (Number.isFinite(player.duration)) player.currentTime = Math.max(0, Math.min(player.duration, seconds));
+}
+
+function stepPlaybackSpeed(direction) {
+  if (musicPlayer.activeId()) return;
+  const select = byId('playback-speed');
+  const index = select.selectedIndex + direction;
+  if (!select.options[index]) return;
+  select.selectedIndex = index;
+  select.dispatchEvent(new Event('change'));
+  toast(`Playback speed · ${select.value}×`);
+}
+
 function watchKey(event) {
-  if (playerModal.hidden || !playingSession || event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey) return;
+  if (playerModal.hidden || !playingSession || event.defaultPrevented || event.isComposing || event.metaKey || event.altKey || event.ctrlKey) return;
   if ([...document.querySelectorAll('.modal-backdrop:not([hidden])')].at(-1) !== playerModal) return;
   if (event.target.closest('input, select, textarea, [contenteditable]')) return;
   const key = event.key.toLowerCase();
   if (key === ' ' && event.target.closest('button, summary, a')) return;
+  if (/^[0-9]$/.test(key)) {
+    event.preventDefault();
+    seekPlayer(player.duration * Number(key) / 10);
+    return;
+  }
   const toggle = () => player.paused ? player.play().catch(() => {}) : player.pause();
   const shortcuts = {
-    ' ': toggle, k: toggle, j: () => { player.currentTime = Math.max(0, player.currentTime - 10); },
-    l: () => { if (Number.isFinite(player.duration)) player.currentTime = Math.min(player.duration, player.currentTime + 10); },
+    ' ': toggle, k: toggle, j: () => seekPlayer(player.currentTime - 10), l: () => seekPlayer(player.currentTime + 10),
+    '[': () => stepPlaybackSpeed(-1), ']': () => stepPlaybackSpeed(1),
+    t: sleepTimer.open, q: musicPlayer.activeId() ? musicPlayer.openQueue : showQueue,
     m: () => { player.muted = !player.muted; },
-    f: togglePlayerFullscreen,
+    ...(musicPlayer.activeId() ? { p: musicPlayer.previous } : { f: togglePlayerFullscreen }),
     i: () => setMiniPlayer(true),
     n: playNext,
     b: () => editMoment(),
@@ -258,7 +341,14 @@ function watchKey(event) {
   };
   if (!Object.hasOwn(shortcuts, key)) return;
   event.preventDefault();
-  if (!event.repeat || ['l', 'j'].includes(key)) shortcuts[key]();
+  if (event.repeat && !['l', 'j'].includes(key)) return;
+  // A dialog outside a fullscreen media element would be invisible.
+  if (['t', 'q', 'b', '?', 'i'].includes(key) && [player, playerFrame].includes(document.fullscreenElement)) {
+    const session = playingSession;
+    document.exitFullscreen().then(() => {
+      if (playingSession === session) shortcuts[key]();
+    }).catch(() => {});
+  } else shortcuts[key]();
 }
 
 async function saveCover(id, position = null) {
@@ -295,7 +385,7 @@ function chooseCover() {
     focus: '[type="submit"]',
     action: () => saveCover(id, restore ? null : position),
     onClose: () => {
-      if (playingSession === session && wasPlaying) player.play().catch(() => {});
+      if (playingSession === session && wasPlaying && !session.sleepPaused) player.play().catch(() => {});
     },
   });
   const canvas = byId('cover-frame');
@@ -311,10 +401,27 @@ function chooseCover() {
 }
 
 function setupWatch() {
+  musicPlayer.setup();
   setupMiniPlayer();
+  byId('watch-back').addEventListener('click', () => seekPlayer(player.currentTime - 10));
+  byId('watch-forward').addEventListener('click', () => seekPlayer(player.currentTime + 10));
+  byId('watch-sleep').addEventListener('click', sleepTimer.open);
+  player.addEventListener('play', () => { if (playingSession) playingSession.sleepPaused = false; });
+  player.addEventListener('ratechange', updateQueueDuration);
+  byId('watch-queue').addEventListener('click', showQueue);
+  byId('clear-queue').addEventListener('click', () => editQueue(0));
+  byId('undo-queue').addEventListener('click', () => {
+    if (!playingSession?.queueEdit) return;
+    if (playingSession.queueEdit.undoPin) playingSession.queueEdit.undoPin();
+    playingSession.queue = playingSession.queueEdit.previous;
+    renderQueue();
+    byId('next-video').focus();
+  });
   byId('save-queue').addEventListener('click', () => {
     if (!playingSession || playingSession.queue.length > 500) return;
-    editCollection(playingSession.queue.map((item) => item.id), null, true);
+    const ids = playingSession.queue.map(item => item.id);
+    if (musicPlayer.activeId() && playingSession.queue.every(item => item.audio_format)) musicEditor.editList(null, [...new Set(ids)]);
+    else editCollection(ids, null, true);
   });
   document.addEventListener('keydown', watchKey);
   byId('bookmark-now').addEventListener('click', () => editMoment());
@@ -351,7 +458,7 @@ function setupWatch() {
       player.play().catch(() => {});
     } else if (button.id === 'show-more-queue') {
       playingSession.queueLimit += 50;
-      renderQueue();
+      renderQueue(playingSession.queueEdit, false);
     } else if (data.suggest || data.queueAdd) {
       const id = Number(data.suggest || data.queueAdd);
       const video = watchData?.related.find((item) => item.id === id);
@@ -368,15 +475,11 @@ function setupWatch() {
       renderQueue();
       byId('watch-related').querySelector(`[data-queue-add="${id}"]`)?.focus({ preventScroll: true });
     } else if (data.queuePlay) {
+      if (musicPlayer.activeId()) return musicPlayer.jump(Number(data.queuePlay));
       const queue = playingSession.queue.slice(Number(data.queuePlay));
       if (queue.length) openPlayer(queue[0], queue, byId('autoplay').checked);
     } else if (data.queueMove || data.queueDrop) {
-      const queue = playingSession.queue;
-      const [item] = queue.splice(Number(data.queueMove || data.queueDrop), 1);
-      if (item && data.queueMove) queue.splice(1, 0, item);
-      renderQueue();
-      const list = byId('player-queue').querySelector('details');
-      if (list) list.open = true;
+      editQueue(Number(data.queueMove || data.queueDrop), !!data.queueMove);
     }
   });
 }
@@ -388,6 +491,7 @@ function isMiniPlayer() {
 
 function syncMiniPlayer() {
   if (!isMiniPlayer() || !playingSession) return;
+  if (musicPlayer.activeId()) return musicPlayer.sync();
   const toggle = byId('mini-toggle');
   const label = player.paused ? 'Play' : 'Pause';
   if (toggle.title !== label) {
@@ -398,7 +502,8 @@ function syncMiniPlayer() {
   const remaining = playingSession.queue.length - 1;
   byId('mini-next').hidden = !remaining;
   byId('mini-title').textContent = state.currentVideo.title;
-  byId('mini-caption').textContent = player.error ? 'Playback error' :
+  const timer = sleepTimer.remaining();
+  byId('mini-caption').textContent = player.error ? 'Playback error' : timer ? `Sleep · ${timer}` :
     remaining ? `${remaining} in queue` : state.currentVideo.creator_name || 'Now playing';
   byId('mini-progress').value = Number.isFinite(player.duration) && player.duration ? player.currentTime / player.duration : 0;
 }
@@ -411,7 +516,7 @@ function setMiniPlayer(mini, restoreFocus = true) {
   surface.setAttribute('role', mini ? 'region' : 'dialog');
   if (mini) surface.removeAttribute('aria-modal');
   else surface.setAttribute('aria-modal', 'true');
-  player.controls = !mini;
+  player.controls = !mini && !musicPlayer.activeId();
   refreshCaptionMode();
   if (!restoreFocus) return;
   if (mini) {
@@ -419,10 +524,13 @@ function setMiniPlayer(mini, restoreFocus = true) {
     if (location.pathname.startsWith('/videos/')) syncViewUrl();
     document.title = `${pageCopy[currentView()]} — ${window.dwnshelfSite.name}`;
     syncMiniPlayer();
-    byId('mini-expand').focus({ preventScroll: true });
+    byId(musicPlayer.activeId() ? 'music-player-expand' : 'mini-expand').focus({ preventScroll: true });
   } else {
     document.title = `${state.currentVideo.title} — ${window.dwnshelfSite.name}`;
-    player.focus({ preventScroll: true });
+    if (musicPlayer.activeId()) {
+      musicPlayer.sync();
+      byId('music-player-toggle').focus({ preventScroll: true });
+    } else player.focus({ preventScroll: true });
     surface.scrollTop = 0;
   }
 }

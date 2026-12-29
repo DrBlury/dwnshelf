@@ -1,0 +1,41 @@
+#home-feature { position: relative; }
+#home-feature:has(#spotlight[hidden]) { display: flex; justify-content: end; }
+#home-feature > [data-mix] { border-radius: 24px; min-height: 38px; font-size: 13px; padding-inline: 16px; }
+#spotlight:not([hidden]) + [data-mix] {
+  position: absolute; top: clamp(12px, 2cqw, 26px); right: clamp(12px, 2cqw, 26px);
+  color: white; border-color: #ffffff55; background: #070e20b8; backdrop-filter: blur(14px);
+}
+#spotlight:not([hidden]) + [data-mix]:hover { background: #070e20e6; border-color: white; }
+#catalog-modal .modal:has(#mix) { width: min(558px, 100%); }
+#catalog-modal .modal:has(.pick-videos) #catalog-copy { font-size: 14px; margin-bottom: 18px; }
+#mix { gap: 14px; }
+#mix label { min-width: 0; font-size: 13px; }
+.mix-budget { display: grid; align-items: center; grid-template-columns: auto 76px repeat(4, 1fr); gap: 6px; }
+.mix-budget label { margin-right: 5px; }
+.mix-budget button { padding: 8px; font-variant-numeric: tabular-nums; min-height: 39px; font-size: 14px; }
+.mix-budget [aria-pressed="true"] { border-color: var(--accent); color: var(--action-ink); background: var(--accent-soft); }
+.mix-options { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; }
+.mix-options:has([hidden]) { grid-template-columns: 1fr; }
+#mix :is(select, input[type="number"]) { min-height: 40px; padding: 8px; min-width: 0; }
+#mix-rules { font-size: 13px; color: var(--muted-bright); }
+.mix-preview { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#mix .check-row { margin: 0; align-items: center; cursor: pointer; }
+#mix .check-row input { width: 17px; height: 17px; margin: 0; }
+#mix-refresh { margin-left: auto; font-size: 13px; font-weight: 600; padding-inline: 0; }
+#mix-status, #selection-summary { font-size: 14px; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+#mix-list { max-height: clamp(110px, 100dvh - 460px, 340px); }
+#mix-list:empty { display: none; }
+#catalog-form :is(#mix-list, #selection-list) .pick-row { border-color: transparent; background: var(--input); }
+#catalog-form :is(#mix-list, #selection-list) .pick-row:hover { background: var(--panel-soft); }
+#catalog-form :is(#mix-list, #selection-list) .pick-row:not(:has(:checked)) strong { color: var(--muted); text-decoration: line-through; }
+#catalog-form:has(#mix) .primary { flex: 1; min-height: 42px; }
+#catalog-form:has(#mix) .primary svg { fill: currentColor; }
+@media (max-width: 520px) {
+  #home-feature > [data-mix] { min-height: 40px; font-size: 12px; padding-inline: 13px; }
+  .mix-budget { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mix-budget label { grid-column: span 2; }
+  #mix-minutes { grid-column: span 2; }
+  #mix { gap: 10px; }
+  .mix-options { gap: 6px; }
+  #mix select { padding: 4px; font-size: 14px; }
+}

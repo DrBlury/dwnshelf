@@ -284,3 +284,77 @@ button.download-job-thumb:hover svg { background: var(--accent); color: var(--ac
   #review-list button { gap: 6px; }
   #review-results .secondary { min-height: 42px; font-size: 13px; padding: 8px 10px; white-space: normal; }
 }
+
+/* Keep active rules visible even when the filter panel is closed. */
+#shelf-description, #active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+#shelf-description { flex: 1 1 380px; }
+#shelf-context:empty, #active-filters:empty { display: none; }
+#active-filters .filter-chip {
+  display: inline-flex; gap: 7px; align-items: center; max-width: 100%; padding: 6px 10px;
+  min-height: 32px; font-size: 13px; font-weight: 550; color: var(--text);
+}
+#active-filters .filter-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 32ch; }
+#active-filters svg { color: var(--action-ink); width: 14px; height: 14px; flex: none; }
+#shelf-hint { margin-block: 0 12px; }
+#shelf-hint .button-row { margin-left: auto; }
+#shelf-hint .text-button { padding-inline: 5px; font-weight: 550; font-size: 13px; }
+#library-videos-view > .section-heading { gap: 10px; }
+.library-heading-actions { margin-left: auto; }
+.library-results { min-width: 0; }
+.selection-info { margin-right: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#selected-away { color: var(--action-ink); font-size: inherit; }
+#review-selection { font-size: 13px; font-weight: 600; min-height: 34px; }
+#bulk-actions:not([hidden]) ~ #library-card-grid .video-card-select { opacity: 1; }
+@container (max-width: 920px) {
+  #library-videos-view > .section-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .library-heading-actions { grid-column: 1/-1; grid-row: 2; justify-content: flex-start; margin: 0; }
+  #select-visible-button { margin-left: auto; }
+  #library-videos-view .video-layout-button { font-size: 0; gap: 0; width: 34px; justify-content: center; }
+  #library-videos-view .video-layout-button svg { width: 16px; }
+}
+@media (max-width: 780px) {
+  #active-filters .filter-chip { min-height: 38px; }
+  #more-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #more-filters > * { min-width: 0; grid-column: auto; }
+  #more-filters :is(#library-include-not-downloaded, #library-status, #library-tag) { grid-column: 1/-1; }
+  #more-filters select { padding-inline: 6px; }
+  #more-filters #library-tag { font-size: 16px; }
+  #library-videos-view .video-layout-button { min-height: 34px; }
+  .library-heading-actions > .mini-action { min-height: 40px; }
+}
+@media (max-width: 575px) {
+  .selection-info { flex: 1 0 100%; }
+  #bulk-actions .selection-info strong { flex-basis: auto; white-space: normal; }
+  .library-heading-actions > .mini-action { padding-inline: 8px; }
+}
+@media (max-width: 366px) {
+  #library-mix > span { display: none; }
+  .library-heading-actions > .mini-action { font-size: 11px; padding-inline: 6px; }
+}
+[data-page="history"] .view-switcher { gap: 4px; max-width: 100%; }
+[data-history] { min-height: 36px; }
+@media (max-width: 780px) {
+  #download-activity-summary button { min-height: 42px; }
+  [data-history] { min-height: 40px; }
+  #shelf-hint .button-row { margin-inline: 0; width: 100%; gap: 4px; justify-content: space-between; }
+  #shelf-hint #save-shelf { margin-left: auto; }
+}
+@media (max-width: 530px) {
+  [data-page="history"] .view-switcher { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #shelf-hint .button-row { flex-wrap: wrap; }
+}
+.spot-dot { padding: 0 7px; }
+.spot-controls .spot-arrow { height: 40px; width: 40px; }
+@media (min-width: 561px) {
+  @container (max-width: 840px) {
+    .spotlight:has(.spot-controls) .spot-copy { padding-bottom: 68px; }
+    .spot-controls { bottom: 14px; right: 14px; }
+  }
+}
+.shelf-track > * { scroll-margin-block: 84px; }
+#library-videos-view :is(a, button, input, summary) { scroll-margin-block: 86px; }
+#library-videos-view:has(#bulk-actions:not([hidden])) :is(.library-table-wrap, #library-card-grid) :is(a, button, input, summary) { scroll-margin-block-start: 185px; }
+@media (max-width: 780px) {
+  .spot-dot { height: 40px; padding: 0 9px; }
+  .spot-controls .spot-arrow { margin-inline: 3px; }
+}
