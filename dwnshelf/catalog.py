@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,6 +17,31 @@ from .library import chapter_list
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def fit_mix(items: list[dict[str, Any]], seconds: int) -> list[dict[str, Any]]:
+    """Keep the fullest combination of whole titles from a shuffled sample.
+
+    Bit n records whether n seconds can be filled. Keeping the previous sets
+    lets us recover the titles, preferring earlier picks when there is a tie.
+    Round each duration up so fractional seconds never overrun the budget.
+    """
+    reachable = 1  # An empty queue takes zero seconds.
+    mask = (1 << (seconds + 1)) - 1
+    steps = []
+    for item in items:
+        length = math.ceil(item["duration_seconds"])
+        steps.append((reachable, length, item))
+        reachable |= (reachable << length) & mask
+        if reachable.bit_length() == seconds + 1:
+            break
+    remaining = reachable.bit_length() - 1
+    chosen = []
+    for previous, length, item in reversed(steps):
+        if not (previous >> remaining) & 1:
+            chosen.append(item)
+            remaining -= length
+    return chosen[::-1]
 
 
 class Catalog:

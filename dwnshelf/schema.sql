@@ -136,6 +136,61 @@ CREATE TABLE IF NOT EXISTS watch_later (
 CREATE INDEX IF NOT EXISTS idx_later_recent ON watch_later(viewer, saved_at DESC, video_id DESC);
 CREATE INDEX IF NOT EXISTS idx_later_video ON watch_later(video_id);
 
+-- A viewer's likes and playlists never change shared favorites or collections.
+CREATE TABLE IF NOT EXISTS music_likes (
+    viewer TEXT NOT NULL,
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    liked_at TEXT NOT NULL,
+    PRIMARY KEY (viewer, video_id)
+);
+CREATE INDEX IF NOT EXISTS idx_music_likes_recent
+    ON music_likes(viewer, liked_at DESC, video_id DESC);
+CREATE INDEX IF NOT EXISTS idx_music_likes_video ON music_likes(video_id);
+
+CREATE TABLE IF NOT EXISTS music_playlists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    viewer TEXT NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    UNIQUE (viewer, name)
+);
+CREATE INDEX IF NOT EXISTS idx_music_playlists_recent
+    ON music_playlists(viewer, updated_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS music_playlist_tracks (
+    playlist_id INTEGER NOT NULL REFERENCES music_playlists(id) ON DELETE CASCADE,
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 1),
+    PRIMARY KEY (playlist_id, video_id)
+);
+CREATE INDEX IF NOT EXISTS idx_music_tracks_video ON music_playlist_tracks(video_id);
+CREATE INDEX IF NOT EXISTS idx_music_tracks_order
+    ON music_playlist_tracks(playlist_id, position, video_id);
+
+-- A music edit changes the shared catalog, keeping scanned tags intact for reset.
+-- Title changes use videos.display_title, shared with the regular library.
+CREATE TABLE IF NOT EXISTS music_overrides (
+    video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+    artist TEXT NOT NULL,
+    album_id TEXT,
+    album_title TEXT,
+    album_artist TEXT,
+    year INTEGER,
+    disc INTEGER,
+    track INTEGER
+);
+
+-- One listening queue per profile. IDs preserve the same song in multiple positions.
+CREATE TABLE IF NOT EXISTS music_resume (
+    viewer TEXT PRIMARY KEY,
+    revision TEXT NOT NULL,
+    video_ids TEXT NOT NULL,
+    queue_index INTEGER NOT NULL,
+    seconds REAL NOT NULL,
+    shuffle INTEGER NOT NULL,
+    repeat_mode TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS bookmarks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     viewer TEXT NOT NULL,

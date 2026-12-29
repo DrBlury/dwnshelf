@@ -612,8 +612,22 @@ def test_inbox_queues_once_and_respects_membership_and_atomicity(config):
         def queue(*ids):
             return client.post("/api/videos/bulk-download", json={"video_ids": ids})
 
+        def preview(*ids):
+            return client.post("/api/videos/download-preview", json={"video_ids": ids})
+
         for invalid in [(), (0,), (1 << 64,), (retry,) * 501]:
             assert queue(*invalid).status_code == 422
+            assert preview(*invalid).status_code == 422
+        requested = [other, retry, blocked, finished, ignored, 2398047, standalone]
+        review = preview(*requested, retry).json()
+        assert [item["id"] for item in review] == requested
+        assert [item["state"] for item in review] == [
+            "ready", "ready", "disabled", "downloaded", "unavailable", "missing", "ready"
+        ]
+        assert review[1] == {
+            "id": retry, "state": "ready", "title": "retry",
+            "creator_name": None, "duration_seconds": None,
+        }
         assert queue(retry, 2398047).status_code == 404
         for invalid in [blocked, ignored, finished]:
             assert queue(retry, invalid).status_code == 409
@@ -622,6 +636,7 @@ def test_inbox_queues_once_and_respects_membership_and_atomicity(config):
         assert db.get_video(ignored)["status"] == "ignored"
 
         db.create_job("download_video", source_id=standard, video_id=other)
+        assert preview(other).json()[0]["state"] == "active"
         response = queue(other, retry, retry, standalone)
         assert response.status_code == 202
         assert response.json() == {"queued": 2, "already_active": 1}

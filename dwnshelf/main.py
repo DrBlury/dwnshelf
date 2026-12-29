@@ -39,6 +39,10 @@ from .config import Config
 from .db import Database, SourceDeletedError
 from .formats import FORMAT_GROUPS, MEDIA_EXTENSIONS, FileFilter
 from .importer import parse_ytdl_sub_yaml, read_import_file
+from .music import install_music
+from .music_import import install_music_import
+from .music_lists import install_music_lists
+from .music_resume import install_music_resume
 from .service import DwnshelfService, PreviewBusyError
 from .track_api import install_tracks
 from .ytdlp import thumbnail_url, validate_public_url
@@ -486,6 +490,10 @@ def create_app(config: Config | None = None) -> FastAPI:
         return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
     install_catalog(app, viewer_key, _public_video)
+    install_music(app, viewer_key, _public_video)
+    install_music_import(app, viewer_key)
+    install_music_lists(app, viewer_key)
+    install_music_resume(app, viewer_key)
     install_tracks(app, viewer_key)
 
     @app.get("/api/collections")
@@ -940,6 +948,10 @@ def create_app(config: Config | None = None) -> FastAPI:
             media_type="image/svg+xml",
             headers={"Cache-Control": "no-store", "Retry-After": "5"},
         )
+
+    @app.post("/api/videos/download-preview")
+    def preview_inbox(body: Selection) -> list[dict[str, Any]]:
+        return database.preview_downloads(body.video_ids, plugins.enabled_collection_ids)
 
     @app.post("/api/videos/bulk-download", status_code=202)
     def queue_inbox(body: Selection) -> dict[str, int]:

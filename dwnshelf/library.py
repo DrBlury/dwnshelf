@@ -211,6 +211,21 @@ class LibraryIndexer:
             if path.suffix.lower() in MEDIA_EXTENSIONS and path.is_file()
             and path.resolve().is_relative_to(self.library_root)
         )
+        return self._index_paths(media_files, progress)
+
+    def index_file(self, path: Path, inspection: dict[str, Any]) -> None:
+        """Publish an already probed import through the normal scanner path."""
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(self.library_root) or resolved.suffix.lower() not in MEDIA_EXTENSIONS:
+            raise ValueError("Invalid media path")
+        self._index_paths([resolved], None, {str(resolved): inspection})
+
+    def _index_paths(
+        self,
+        media_files: list[Path],
+        progress: Callable[[float, str], None] | None,
+        inspected: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, int]:
         stats = {"files_seen": len(media_files), "indexed": 0, "with_metadata": 0, "legacy": 0}
         total = max(len(media_files), 1)
         batch: list[dict[str, Any]] = []
@@ -238,10 +253,13 @@ class LibraryIndexer:
             duration = _metadata_duration(info.get("duration"))
             # A complete downloader sidecar avoids another read over the NAS.
             # For local media gather all fields in the same pass as duration.
-            if saved or duration is None or not thumbnail_path or not info.get("id"):
-                embedded = previous if saved and saved[0] == stamp else probe_local(
-                    resolved, self.ffprobe_binary
-                )
+            if inspected or saved or duration is None or not thumbnail_path or not info.get("id"):
+                if inspected and str(resolved) in inspected:
+                    embedded = inspected[str(resolved)]
+                elif saved and saved[0] == stamp:
+                    embedded = previous
+                else:
+                    embedded = probe_local(resolved, self.ffprobe_binary)
                 embedded_artist = bool(embedded.get("artist")) and not any(
                     _metadata_text(info.get(key)) for key in ("artist", "channel", "creator", "uploader")
                 )

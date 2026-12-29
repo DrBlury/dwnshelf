@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from .catalog import Catalog
+from .catalog import Catalog, fit_mix
 from .formats import FileFilter
 from .series import next_episodes, series_page
 
@@ -113,7 +113,7 @@ class ShelfFilters(BaseModel):
     favorite: bool = False
     later: bool = False
     duration: str = Field(
-        default="", pattern=r"^((min:(30|60|300|600|1800|3600))|(max:(30|60|300)))?$"
+        default="", pattern=r"^((min:(30|60|300|600|1800|3600))|(max:(30|60|300|600|900|1200|1800|2700|3600|5400|7200)))?$"
     )
 
     def options(self) -> dict[str, Any]:
@@ -135,6 +135,12 @@ class ShelfFilters(BaseModel):
             direction, seconds = self.duration.split(":")
             options[f"{direction}_duration_seconds"] = int(seconds)
         return options
+
+
+class Mix(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    minutes: int = Field(strict=True, ge=1, le=240)
+    filters: ShelfFilters = Field(default_factory=ShelfFilters)
 
 
 class EpisodeEdit(BaseModel):
@@ -172,6 +178,24 @@ def install_catalog(
     @app.get("/api/library/report")
     def library_report(request: Request) -> dict[str, Any]:
         return db.library_report(viewer_key(request))
+
+    @app.post("/api/library/mix")
+    def build_mix(request: Request, body: Mix) -> list[dict[str, Any]]:
+        seconds = body.minutes * 60
+        candidates = db.list_videos(
+            viewer=viewer_key(request), limit=256, mix_seconds=seconds,
+            include_private=False, **body.filters.options(),
+        )
+        return [public_video(item) for item in fit_mix(candidates, seconds)]
+
+    @app.post("/api/library/selection/preview")
+    def preview_selection(request: Request, body: Selection) -> list[dict[str, Any]]:
+        rows = db.list_videos(
+            viewer=viewer_key(request), status="available", video_ids=body.video_ids,
+            limit=len(body.video_ids), include_private=False,
+        )
+        by_id = {row["id"]: row for row in rows}
+        return [public_video(by_id[key]) for key in dict.fromkeys(body.video_ids) if key in by_id]
 
     @app.get("/api/series")
     def series(

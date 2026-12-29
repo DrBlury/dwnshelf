@@ -232,6 +232,11 @@ def signature(info: os.stat_result) -> str:
     return f"3:{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
 
 
+def album_identifier(artist: str, title: str) -> str:
+    key = unicodedata.normalize("NFC", f"{artist}\0{title}").casefold()
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+
+
 def save_album(
     conn: sqlite3.Connection,
     video_id: int,
@@ -248,8 +253,7 @@ def save_album(
         or _text(creator)
         or "Unknown artist"
     )
-    key = unicodedata.normalize("NFC", f"{artist}\0{title}").casefold()
-    album_id = hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+    album_id = album_identifier(artist, title)
     year = _text(
         info.get("release_date") or info.get("date") or info.get("upload_date")
     )[:4]

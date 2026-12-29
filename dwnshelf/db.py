@@ -404,6 +404,9 @@ class Database:
             connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (20)")
             connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (21)")
             connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (23)")
+            connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (24)")
+            connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (25)")
+            connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (26)")
             if "description" not in {
                 row["name"] for row in connection.execute("PRAGMA table_info(collections)")
             }:
@@ -1359,49 +1362,90 @@ class Database:
                 )
             return job_id
 
+    @staticmethod
+    def _review_downloads(
+        connection: sqlite3.Connection, video_ids: list[int], enabled_plugins: tuple[str, ...],
+    ) -> tuple[list[dict[str, Any]], dict[int, int]]:
+        """Resolve the same ordered selection for preview and for the final write."""
+        ids = list(dict.fromkeys(video_ids))
+        params = ",".join("?" for _ in ids)
+        videos = {
+            row["id"]: row for row in connection.execute(
+                f"""SELECT v.id, COALESCE(v.display_title, v.title) AS title,
+                    c.name AS creator_name, v.duration_seconds, v.status, v.source_url
+                FROM videos v LEFT JOIN creators c ON c.id=v.creator_id
+                WHERE v.id IN ({params})""",
+                ids,
+            )
+        }
+        active = {
+            row[0] for row in connection.execute(
+                f"""SELECT video_id FROM jobs WHERE kind='download_video'
+                AND status IN ('queued', 'running') AND video_id IN ({params})""",
+                ids,
+            )
+        }
+        # Prefer an ordinary source for cancellation and worker plugin checks.
+        # A manually retained video may legitimately have no source membership.
+        linked: set[int] = set()
+        sources: dict[int, int] = {}
+        for row in connection.execute(
+            f"""SELECT sv.video_id, s.id, s.plugin_id FROM source_videos sv
+            JOIN sources s ON sv.source_id=s.id WHERE sv.video_id IN ({params})
+            ORDER BY s.plugin_id IS NOT NULL, s.id""",
+            ids,
+        ):
+            linked.add(row["video_id"])
+            if not row["plugin_id"] or row["plugin_id"] in enabled_plugins:
+                sources.setdefault(row["video_id"], row["id"])
+
+        items = []
+        for key in ids:
+            row = videos.get(key)
+            if row is None:
+                items.append({"id": key, "state": "missing"})
+                continue
+            if key in active:
+                state = "active"
+            elif row["status"] == "available":
+                state = "downloaded"
+            elif row["status"] not in {"discovered", "failed"} or not row["source_url"]:
+                state = "unavailable"
+            elif key in linked and key not in sources:
+                state = "disabled"
+            else:
+                state = "ready"
+            items.append({
+                "id": key, "state": state, "title": row["title"],
+                "creator_name": row["creator_name"], "duration_seconds": row["duration_seconds"],
+            })
+        return items, sources
+
+    def preview_downloads(
+        self, video_ids: list[int], enabled_plugins: tuple[str, ...],
+    ) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            connection.execute("BEGIN")
+            items, _ = self._review_downloads(connection, video_ids, enabled_plugins)
+            return items
+
     def queue_downloads(
         self, video_ids: list[int], enabled_plugins: tuple[str, ...],
     ) -> int:
         """Queue a reviewed inbox selection atomically, even across overlapping sources."""
-        ids = list(dict.fromkeys(video_ids))
-        if not ids:
+        if not video_ids:
             return 0
-        params = ",".join("?" for _ in ids)
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            rows = connection.execute(
-                f"SELECT id, status, source_url FROM videos WHERE id IN ({params})", ids,
-            ).fetchall()
-            if len(rows) != len(ids):
+            items, sources = self._review_downloads(connection, video_ids, enabled_plugins)
+            states = {item["state"] for item in items}
+            if "missing" in states:
                 raise LookupError("A selected video no longer exists. Refresh and try again.")
-            active = {
-                row[0] for row in connection.execute(
-                    f"""SELECT video_id FROM jobs WHERE kind='download_video'
-                    AND status IN ('queued', 'running') AND video_id IN ({params})""",
-                    ids,
-                )
-            }
-            pending = [video_id for video_id in ids if video_id not in active]
-            for row in rows:
-                if row["id"] in active:
-                    continue
-                if row["status"] not in {"discovered", "failed"} or not row["source_url"]:
-                    raise ValueError("A selection is no longer downloadable. Refresh and try again.")
-            # Keep source ownership for cancellation and worker plugin checks. A
-            # manually retained video may legitimately have no source membership.
-            linked: set[int] = set()
-            sources: dict[int, int] = {}
-            for row in connection.execute(
-                f"""SELECT sv.video_id, s.id, s.plugin_id FROM source_videos sv
-                JOIN sources s ON sv.source_id=s.id WHERE sv.video_id IN ({params})
-                ORDER BY s.plugin_id IS NOT NULL, s.id""",
-                ids,
-            ):
-                linked.add(row["video_id"])
-                if not row["plugin_id"] or row["plugin_id"] in enabled_plugins:
-                    sources.setdefault(row["video_id"], row["id"])
-            if any(key in linked and key not in sources for key in pending):
+            if states - {"ready", "active", "disabled"}:
+                raise ValueError("A selection is no longer downloadable. Refresh and try again.")
+            if "disabled" in states:
                 raise ValueError("A source plugin is disabled. Choose a different video.")
+            pending = [item["id"] for item in items if item["state"] == "ready"]
             connection.executemany(
                 """INSERT INTO jobs(id,kind,source_id,video_id,message)
                 VALUES (?, 'download_video', ?, ?, 'Waiting to download')""",
@@ -2181,6 +2225,8 @@ class Database:
         limit: int = 100,
         offset: int = 0,
         include_private: bool = True,
+        mix_seconds: int | None = None,
+        video_ids: list[int] | None = None,
     ) -> list[dict[str, Any]]:
         where, values = self._video_filters(
             query=query,
@@ -2221,6 +2267,16 @@ class Database:
             collection_join = "JOIN collection_videos cv ON cv.video_id=v.id AND cv.collection_id=?"
             values.insert(0, collection_id)
             order_by = "cv.position, cv.video_id"
+        if video_ids is not None:
+            if not video_ids:
+                return []
+            where.append(f"v.id IN ({','.join('?' for _ in video_ids)})")
+            values.extend(video_ids)
+        if mix_seconds is not None:
+            # Sample only eligible titles and keep the result bounded even on large shelves.
+            where.append("v.duration_seconds > 0 AND v.duration_seconds <= ?")
+            values.append(mix_seconds)
+            order_by = "RANDOM()"
         video_columns = (
             "v.*, c.name AS creator_name, c.slug AS creator_slug, "
             "c.directory_name AS creator_directory"
