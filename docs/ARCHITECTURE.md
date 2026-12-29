@@ -99,6 +99,9 @@ image for rollback. Original media and full sidecars live in the filesystem.
 | 21 | Shared episode assignments and the latest automatic match in `video_episodes` |
 | 22 | Neutral source categories, plugin ownership and queued discovery settings |
 | 23 | Per-viewer audio and subtitle selections, offsets and styling in `track_preferences` |
+| 24 | Per-viewer `music_likes`, `music_playlists` and ordered `music_playlist_tracks` |
+| 25 | Shared corrections to artist and album fields in `music_overrides` |
+| 26 | Per-viewer listening queue and position in `music_resume` |
 
 `catalog_api.py` validates filters and selections. `Catalog` applies viewer
 scope on reads and writes. The signed-in identity selects personal data,
@@ -193,6 +196,35 @@ before falling back to a video still or a waveform of up to 24 seconds of
 audio. This last result is cached separately so a preview does not suppress
 an explicit request to generate a persistent thumbnail. Automatic images
 use the shared two-process preview limit and never modify the original.
+
+## Music library
+
+`music.py` groups available audio by artist and release and includes songs without
+album tags. Queries for recent plays, likes and playlists use the current
+viewer. `music_lists.py` stores playlist order and applies edits transactionally.
+Corrections take precedence in Music until reset. Scans continue to update
+the underlying tags. Display titles are shared with Library.
+
+`music_import.py` accepts audio in 1 MiB chunks with a 512 MiB limit per file.
+It stages partial transfers inside `Music Imports/.dwnshelf-uploads` under the library root,
+checks the viewer and offset on each write, and cleans up old transfers on a
+subsequent import after 24 hours. Before publishing, it probes the audio and
+compares the bytes of same-size candidates. The importer adds complete files
+to `Music Imports` and indexes them immediately, including when the download
+worker is paused. It uses a dedicated folder and a same-share rename when
+hard links are unavailable. Run one application process to serialize writes.
+
+The music bar and expanded player share one media element. Playback across
+pages requests the filtered song order once from `/api/music/order` and
+resolves metadata in batches of 500 via `/api/music/resolve`. This preserves
+the order even when recently played tracks change while the queue loads.
+
+`music_resume.py` stores the most recent audio queue for each viewer. A new
+order replaces the ID list, capped at 50,000 entries around the current song.
+Periodic position updates and dismissal use a revision check so an old tab
+cannot move or clear a newer queue. Resume requires a user action, skips
+unavailable songs and restores the saved sequence, including repeats. For
+a restored shuffle, that sequence becomes the baseline for further edits.
 
 ## Browser copies and read-only file checks
 

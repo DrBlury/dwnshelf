@@ -59,11 +59,37 @@ The demo uses fictional titles, generated sound and original artwork. It mounts 
   </tr>
 </table>
 
+### Listen to your music
+
+Open **Music → Add music** to import songs from your device or scan the library folder on your server. You can drop several AAC, FLAC, M4A, MP3, OGG, OPUS or WAV files at once. Each upload can be up to 512 MiB. Dwnshelf skips identical files and reads embedded artwork, artist and album tags. If a batch only partly succeeds, you can retry the failed files without sending the others again.
+
+- **Listen now** brings together your latest plays, personal playlists and new arrivals. Open the featured album from its cover, or browse **Songs**, **Artists** and **Albums**. Select **Add to playlist** to save up to 500 matching songs across pages. While music is playing, **Add to queue** lines up the whole selection.
+- **Save and organize** with the heart and **Add to playlist**. Pick songs across searches, move tracks, or save your queue as a new playlist. Removing a song from a playlist leaves the file in place.
+- **Keep listening** while you browse. The bottom player has transport controls, a seek bar and a queue. Select the cover to expand it, set a sleep timer or switch between repeat off, all and one. Press `Esc` to minimize.
+- **Resume listening** after closing the player, reloading or switching devices. Open Music with the same profile and tap the saved song. The queue remembers your position, playback order and repeat mode. Dismiss it with **×** to clear the saved queue.
+- **Correct song info** from a song's **…** menu. Title changes also appear in Library. Artist, album and track corrections change how Music groups the song. **Restore original info** returns to the scanned tags without changing the audio file.
+
+Uploads and song corrections affect the shared catalog. Each signed-in viewer has separate likes, playlists, listening history and a saved queue. Without sign-in, everyone uses the same local profile. Audio playback depends on your browser's codec support.
+
+### Make a mix for the time you have
+
+Choose **Make a mix** on Overview or in Library. Enter 1 to 240 minutes and choose from the whole library, your filtered results, Watch later or Favorites. Try **Audio** and **Unplayed only** for a commute.
+
+Dwnshelf samples up to 256 matching local titles with known lengths and fits whole titles into your time limit at normal speed. Choose **Reshuffle** for a fresh draw, or uncheck anything you want to skip before choosing **Play mix**.
+
+### Find and organize titles
+
+Press `/` to search. Filter by result type, open details or add a title to the mini-player queue. The five most recent searches you used stay in this tab until you clear them or reload.
+
+In Library, select up to 500 titles across pages and searches. Use `Shift` with a checkbox to select a range on the current page. Choose **Review** to check the list before playing it or editing several titles at once.
+
 ### Go from a link to a shelf
 
 [![Subscription inbox with individual items ready for review](./docs/screenshots/inbox-midnight.jpg)](./docs/screenshots/inbox-midnight.jpg)
 
 Choose which new arrivals to save, or turn on automatic downloads for a subscription. Dwnshelf checks the catalog for existing files and keeps the queue across restarts. Stop following a source and the files you saved stay in your library.
+
+In **New videos**, select across pages and review the list before queuing downloads. The review flags titles that are already saved, in progress or unavailable. In **Activity**, select a status count to filter the list.
 
 ### Pick up where you left off
 
@@ -76,6 +102,8 @@ Choose which new arrivals to save, or turn on automatic downloads for a subscrip
 </p>
 
 Search subtitles, jump to a chapter or mark a moment for later. With sign-in enabled, each viewer has their own progress, bookmarks, Watch later list and home layout.
+
+In the player, press `Q` to see the queue or `T` to set a sleep timer. Stop at the end of the current title or set a countdown that continues across titles and in the mini-player. Press `?` for all playback shortcuts.
 
 Open **CC → Tracks** to switch audio languages and show up to two text subtitles together. Dwnshelf remembers your choices, timing and appearance for each video.
 

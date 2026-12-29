@@ -8,8 +8,8 @@ Dwnshelf is designed for a small group of trusted people. The local installation
 
 | Scope | Examples |
 | --- | --- |
-| Per signed-in viewer | Resume points, watch history, per-video audio and subtitle settings, Watch later, bookmarks, saved filters and home layout |
-| Shared library | Files, sources, downloads, collections, favorites, tags, descriptions, artwork, episode corrections and server settings |
+| Per signed-in viewer | Resume points, watch and listening history, liked songs, playlists, last listening queue, per-video audio and subtitle settings, Watch later, bookmarks, saved filters and home layout |
+| Shared library | Files including music uploads, sources, downloads, collections, favorites, tags, descriptions, artwork, episode and song corrections and server settings |
 | This browser | Theme choice, playback speed, subtitle defaults and locally added subtitle files |
 
 The app stores viewer associations using an identity derived from the issuer and subject. A signed session cookie contains a limited profile. The app drops access and identity tokens after sign-in. Keep the session secret and browser cookies private.
